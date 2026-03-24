@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>作风量化管理分析系统</title>
+  <link rel="stylesheet" href="/app.css?v=20260324c" />
+</head>
+<body>
+<div id="toast" class="toast"></div>
+
+<div id="loginView" class="login-view">
+  <div class="login-panel">
+    <div class="login-left">
+      <h1>作风量化管理分析系统</h1>
+      <p>技术保障部党总支</p>
+    </div>
+    <form id="loginForm" class="login-form">
+      <h2>登录</h2>
+      <label>账号<input id="username" value="root" required /></label>
+      <label>密码<input id="password" type="password" value="123456" required /></label>
+      <label>验证码<input id="captchaCode" required /></label>
+      <div class="captcha-row">
+        <span id="captchaChallenge"></span>
+        <button type="button" id="refreshCaptcha">刷新</button>
+      </div>
+      <button type="submit" class="btn-primary">登录系统</button>
+    </form>
+  </div>
+</div>
+
+<div id="appView" class="app hidden">
+  <header class="topbar">
+    <div class="brand">作风量化管理分析系统</div>
+    <div class="userbar">
+      <span id="userName"></span>
+      <button id="logoutBtn" type="button" onclick="logout()">退出登录</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <button class="nav-btn active" data-section="dashboard">工作台</button>
+      <button class="nav-btn" data-section="data">数据管理</button>
+      <button class="nav-btn" data-section="warnings">告警中心</button>
+      <button class="nav-btn" data-section="query">查询分析</button>
+      <button class="nav-btn" data-section="system">系统管理</button>
+    </aside>
+
+    <main class="content">
+      <section id="dashboard" class="page active">
+        <div class="cards" id="summaryCards"></div>
+
+        <div id="singleDashboardGrid" class="panel-grid">
+          <div class="panel">
+            <h3 id="trendTitle">科室全员作风趋势</h3>
+            <div class="inline-actions trend-filters">
+              <label class="inline-field" id="trendDeptWrap">
+                科室
+                <select id="trendDeptSelect"></select>
+              </label>
+              <label class="inline-field">
+                人员
+                <select id="trendUserSelect"></select>
+              </label>
+              <button id="trendResetBtn" type="button">查看本科室全员</button>
+            </div>
+            <div id="deptTrend" class="chart-box"></div>
+          </div>
+          <div class="panel">
+            <h3>事件分布</h3>
+            <div id="eventPie" class="chart-box"></div>
+          </div>
+        </div>
+
+        <div class="panel" id="leaderboardPanel" style="display:none">
+          <div class="panel-head">
+            <h3>科室排行榜</h3>
+            <span class="muted-tip" id="leaderboardTip">按当月量化分从高到低排序</span>
+          </div>
+          <div class="leaderboard-grid" id="leaderboardGrid"></div>
+        </div>
+      </section>
+
+      <section id="data" class="page">
+        <div class="panel">
+          <h3>事件录入</h3>
+          <form id="eventForm" class="grid-form">
+            <label>责任人
+              <select id="eventOwner"></select>
+            </label>
+            <label>事件类型
+              <select id="eventType">
+                <option value="正面事件">正面事件</option>
+                <option value="负面事件">负面事件</option>
+              </select>
+            </label>
+            <label>量化值
+              <input id="eventScore" type="number" step="0.5" required />
+            </label>
+            <label>日期
+              <input id="eventDate" type="date" required />
+            </label>
+            <label class="col-2">描述
+              <input id="eventDesc" required />
+            </label>
+            <button class="btn-primary" id="eventSubmitBtn" type="submit">保存事件</button>
+            <button id="cancelEventEditBtn" type="button" style="display:none">取消编辑</button>
+          </form>
+        </div>
+
+        <div class="panel">
+          <h3>Excel 批量导入</h3>
+          <div class="inline-actions">
+            <button id="downloadEventTpl" type="button">下载事件模板</button>
+            <input id="eventImportFile" type="file" accept=".xlsx,.csv" />
+            <button id="importEventBtn" type="button">导入事件</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3>群众反馈</h3>
+          <form id="feedbackForm" class="grid-form">
+            <label>
+              <span>匿名提交</span>
+              <select id="feedbackAnonymous">
+                <option value="true">是</option>
+                <option value="false">否</option>
+              </select>
+            </label>
+            <label>姓名<input id="feedbackName" placeholder="实名时填写" /></label>
+            <label>联系方式<input id="feedbackContact" placeholder="实名时填写" /></label>
+            <label>所属支部<input id="feedbackBranch" value="技术保障部党总支" /></label>
+            <label class="col-2">内容<input id="feedbackContent" required /></label>
+            <button class="btn-primary" type="submit">提交反馈</button>
+          </form>
+        </div>
+
+        <div class="panel">
+          <h3>事件列表</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+              <tr>
+                <th>ID</th><th>日期</th><th>责任人</th><th>科室</th><th>类型</th><th>分值</th><th>描述</th><th>操作</th>
+              </tr>
+              </thead>
+              <tbody id="eventTable"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="warnings" class="page">
+        <div class="panel">
+          <div class="panel-head">
+            <h3>告警阈值</h3>
+            <span class="muted-tip" id="warningThresholdText"></span>
+          </div>
+          <form id="warningConfigForm" class="inline-actions" style="display:none">
+            <label class="inline-field">告警阈值
+              <input id="alertThreshold" type="number" step="0.5" />
+            </label>
+            <label class="inline-field">预警阈值
+              <input id="warningThreshold" type="number" step="0.5" />
+            </label>
+            <label class="inline-field">表彰阈值
+              <input id="commendThreshold" type="number" step="0.5" />
+            </label>
+            <button class="btn-primary" type="submit">保存阈值</button>
+          </form>
+        </div>
+
+        <div class="panel">
+          <h3>告警列表</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+              <tr>
+                <th>等级</th><th>对象</th><th>科室</th><th>命中说明</th><th>状态</th><th>操作</th>
+              </tr>
+              </thead>
+              <tbody id="warningTable"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="query" class="page">
+        <div class="panel">
+          <h3>查询分析</h3>
+          <div class="inline-actions">
+            <input id="queryKeyword" placeholder="关键字" />
+            <input id="queryStart" type="date" />
+            <input id="queryEnd" type="date" />
+            <button id="doQuery" type="button">查询</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+              <tr>
+                <th>日期</th><th>责任人</th><th>类型</th><th>分值</th><th>描述</th>
+              </tr>
+              </thead>
+              <tbody id="queryTable"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="system" class="page">
+        <div class="panel" id="systemNoPermission" style="display:none">
+          <h3>系统管理</h3>
+          <p>当前角色无系统管理权限。</p>
+        </div>
+
+        <div class="panel" id="userPanel">
+          <h3>用户管理</h3>
+          <form id="userForm" class="grid-form">
+            <label>用户名<input id="newUsername" required /></label>
+            <label>密码<input id="newPassword" value="123456" required /></label>
+            <label>姓名<input id="newName" required /></label>
+            <label>角色
+              <select id="newRole">
+                <option value="STAFF">普通员工</option>
+                <option value="DEPT_LEADER">科室领导</option>
+                <option value="BRANCH_ADMIN">科室管理员</option>
+                <option value="ROOT_ADMIN">党总支管理员</option>
+              </select>
+            </label>
+            <label>党支部<input id="newBranch" value="技术保障部党总支" required /></label>
+            <label>科室<input id="newDept" value="运行保障室" required /></label>
+            <button class="btn-primary" type="submit">新增用户</button>
+          </form>
+
+          <div class="inline-actions">
+            <button id="downloadUserTpl" type="button">下载用户模板</button>
+            <input id="userImportFile" type="file" accept=".xlsx,.csv" />
+            <button id="importUserBtn" type="button">批量导入</button>
+          </div>
+          <div class="inline-actions danger-actions" id="resetMonthScoreWrap" style="display:none">
+            <button id="resetMonthScoreBtn" type="button">初始化所有人当月量化分</button>
+            <span class="muted-tip">将当月所有人员分数强制置为 100 分</span>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>ID</th><th>用户名</th><th>姓名</th><th>角色</th><th>党支部</th><th>科室</th><th>当月作风量化分</th><th>操作</th></tr></thead>
+              <tbody id="userTable"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<script src="/lib/echarts.min.js"></script>
+<script src="/app.js?v=20260324c"></script>
+</body>
+</html>
