@@ -1,6 +1,7 @@
 package com.zuo.app.controller;
 
 import com.zuo.app.model.ApiResponse;
+import com.zuo.app.model.AppException;
 import com.zuo.app.model.EventRecord;
 import com.zuo.app.model.FeedbackRecord;
 import com.zuo.app.model.Role;
@@ -14,12 +15,16 @@ import com.zuo.app.service.WarningService;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @RestController
 @RequestMapping("/api/dashboard")
@@ -57,50 +62,116 @@ public class DashboardController {
     }
 
     @GetMapping("/leaderboard")
-    public ApiResponse<List<Map<String, Object>>> leaderboard(HttpSession session) {
+    public ApiResponse<List<Map<String, Object>>> leaderboard(
+            HttpSession session,
+            @RequestParam(name = "dept", required = false) List<String> selectedDepts
+    ) {
         SessionUser login = access.requireLogin(session);
         access.requireAnyRole(login, Role.ROOT_ADMIN, Role.BRANCH_ADMIN);
 
         Map<Long, Double> scoreMap = scoreService.buildCurrentMonthScoreMap();
-        List<String> visibleDepts = collectVisibleDepts(login);
         List<Map<String, Object>> result = new ArrayList<>();
+        List<UserAccount> nonRootUsers = store.listUsers().stream()
+                .filter(user -> user.role != Role.ROOT_ADMIN)
+                .toList();
 
-        for (String dept : visibleDepts) {
-            List<UserAccount> users = store.listUsers().stream()
-                    .filter(user -> user.role != Role.ROOT_ADMIN)
-                    .filter(user -> dept.equals(user.dept))
-                    .sorted((left, right) -> {
-                        double rightScore = scoreMap.getOrDefault(right.id, 100.0);
-                        double leftScore = scoreMap.getOrDefault(left.id, 100.0);
-                        int byScore = Double.compare(rightScore, leftScore);
-                        if (byScore != 0) {
-                            return byScore;
-                        }
-                        return Long.compare(left.id, right.id);
-                    })
+        if (login.role == Role.ROOT_ADMIN) {
+            List<String> visibleDepts = nonRootUsers.stream()
+                    .map(user -> user.dept)
+                    .filter(dept -> dept != null && !dept.isBlank())
+                    .distinct()
+                    .sorted()
                     .toList();
 
-            List<Map<String, Object>> rows = new ArrayList<>();
-            for (int i = 0; i < users.size(); i++) {
-                UserAccount user = users.get(i);
-                Map<String, Object> row = new HashMap<>();
-                row.put("rank", i + 1);
-                row.put("userId", user.id);
-                row.put("name", user.name);
-                row.put("role", user.role);
-                row.put("roleLabel", user.role.getLabel());
-                row.put("dept", user.dept);
-                row.put("monthScore", scoreMap.getOrDefault(user.id, 100.0));
-                rows.add(row);
+            List<String> depts = normalizeSelectedDepts(selectedDepts, visibleDepts);
+            if (depts.isEmpty()) {
+                Map<String, Object> group = new HashMap<>();
+                group.put("dept", "\u5168\u90E8\u95E8");
+                group.put("rows", buildRows(sortUsersByScore(nonRootUsers, scoreMap), scoreMap));
+                result.add(group);
+                return ApiResponse.ok(result);
             }
+
+            for (String dept : depts) {
+                List<UserAccount> users = nonRootUsers.stream()
+                        .filter(user -> dept.equals(user.dept))
+                        .toList();
+
+                Map<String, Object> group = new HashMap<>();
+                group.put("dept", dept);
+                group.put("rows", buildRows(sortUsersByScore(users, scoreMap), scoreMap));
+                result.add(group);
+            }
+            return ApiResponse.ok(result);
+        }
+
+        List<String> visibleDepts = collectVisibleDepts(login);
+        for (String dept : visibleDepts) {
+            List<UserAccount> users = nonRootUsers.stream()
+                    .filter(user -> dept.equals(user.dept))
+                    .toList();
 
             Map<String, Object> group = new HashMap<>();
             group.put("dept", dept);
-            group.put("rows", rows);
+            group.put("rows", buildRows(sortUsersByScore(users, scoreMap), scoreMap));
             result.add(group);
         }
 
         return ApiResponse.ok(result);
+    }
+
+    private List<String> normalizeSelectedDepts(List<String> selectedDepts, List<String> visibleDepts) {
+        if (selectedDepts == null || selectedDepts.isEmpty()) {
+            return List.of();
+        }
+        Set<String> deduplicated = new LinkedHashSet<>();
+        for (String dept : selectedDepts) {
+            if (dept == null) {
+                continue;
+            }
+            String value = dept.trim();
+            if (value.isEmpty()) {
+                continue;
+            }
+            deduplicated.add(value);
+        }
+        if (deduplicated.size() > 2) {
+            throw new AppException(400, "At most two departments can be selected");
+        }
+
+        Set<String> visibleSet = Set.copyOf(visibleDepts);
+        for (String dept : deduplicated) {
+            if (!visibleSet.contains(dept)) {
+                throw new AppException(400, "Invalid department filter: " + dept);
+            }
+        }
+        return List.copyOf(deduplicated);
+    }
+
+    private List<UserAccount> sortUsersByScore(List<UserAccount> users, Map<Long, Double> scoreMap) {
+        return users.stream()
+                .sorted(Comparator
+                        .comparingDouble((UserAccount user) -> scoreMap.getOrDefault(user.id, 100.0))
+                        .reversed()
+                        .thenComparingLong(user -> user.id == null ? Long.MAX_VALUE : user.id))
+                .toList();
+    }
+
+    private List<Map<String, Object>> buildRows(List<UserAccount> users, Map<Long, Double> scoreMap) {
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (int i = 0; i < users.size(); i++) {
+            UserAccount user = users.get(i);
+            Map<String, Object> row = new HashMap<>();
+            row.put("rank", i + 1);
+            row.put("userId", user.id);
+            row.put("name", user.name);
+            row.put("role", user.role);
+            row.put("roleLabel", user.role.getLabel());
+            row.put("dept", user.dept);
+            row.put("monthScore", scoreMap.getOrDefault(user.id, 100.0));
+            rows.add(row);
+        }
+        return rows;
     }
 
     private List<String> collectVisibleDepts(SessionUser login) {

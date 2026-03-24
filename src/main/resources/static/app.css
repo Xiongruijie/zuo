@@ -416,6 +416,14 @@ button {
   flex-wrap: wrap;
 }
 
+.leaderboard-filters {
+  margin-bottom: 10px;
+}
+
+.leaderboard-filters .inline-field select {
+  min-width: 150px;
+}
+
 .table-wrap {
   overflow: auto;
   border: 1px solid var(--border);

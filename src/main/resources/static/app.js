@@ -12,6 +12,8 @@ const state = {
   dashboard: {
     selectedDept: "",
     selectedUserId: "",
+    leaderboardDeptA: "",
+    leaderboardDeptB: "",
   },
 };
 
@@ -304,6 +306,64 @@ function getDashboardUsersByDept(dept) {
     .filter(u => !dept || u.dept === dept);
 }
 
+function normalizeLeaderboardDeptSelection(preferred) {
+  const depts = collectDashboardDepts();
+  let deptA = state.dashboard.leaderboardDeptA || "";
+  let deptB = state.dashboard.leaderboardDeptB || "";
+
+  if (deptA && !depts.includes(deptA)) deptA = "";
+  if (deptB && !depts.includes(deptB)) deptB = "";
+  if (deptA && deptB && deptA === deptB) {
+    if (preferred === "A") {
+      deptB = "";
+    } else {
+      deptA = "";
+    }
+  }
+
+  state.dashboard.leaderboardDeptA = deptA;
+  state.dashboard.leaderboardDeptB = deptB;
+}
+
+function updateLeaderboardFilterOptions() {
+  const wrap = document.getElementById("leaderboardFilterWrap");
+  const selectA = document.getElementById("leaderboardDeptA");
+  const selectB = document.getElementById("leaderboardDeptB");
+  const allBtn = document.getElementById("leaderboardAllBtn");
+  const tip = document.getElementById("leaderboardTip");
+  if (!wrap || !selectA || !selectB || !allBtn) return;
+
+  if (!isRootAdmin()) {
+    wrap.style.display = "none";
+    state.dashboard.leaderboardDeptA = "";
+    state.dashboard.leaderboardDeptB = "";
+    if (tip) {
+      tip.textContent = "按当月量化分从高到低排序";
+    }
+    return;
+  }
+
+  normalizeLeaderboardDeptSelection("A");
+  const depts = collectDashboardDepts();
+  const options = [
+    '<option value="">不选择</option>',
+    ...depts.map(dept => `<option value="${dept}">${dept}</option>`),
+  ].join("");
+
+  selectA.innerHTML = options;
+  selectB.innerHTML = options;
+  selectA.value = state.dashboard.leaderboardDeptA;
+  selectB.value = state.dashboard.leaderboardDeptB;
+  wrap.style.display = "flex";
+
+  const selected = [state.dashboard.leaderboardDeptA, state.dashboard.leaderboardDeptB].filter(Boolean);
+  allBtn.disabled = selected.length === 0;
+  if (tip) {
+    tip.textContent = selected.length > 0
+      ? `Ranked by monthly score (filter: ${selected.join(", ")})`
+      : "Ranked by monthly score (scope: all departments)";
+  }
+}
 function updateTrendFilterOptions() {
   const deptWrap = document.getElementById("trendDeptWrap");
   const deptSelect = document.getElementById("trendDeptSelect");
@@ -446,7 +506,16 @@ async function loadLeaderboards() {
     renderLeaderboards();
     return;
   }
-  state.leaderboards = await api("/api/dashboard/leaderboard");
+  let query = "";
+  if (isRootAdmin()) {
+    const params = new URLSearchParams();
+    [state.dashboard.leaderboardDeptA, state.dashboard.leaderboardDeptB]
+      .filter(Boolean)
+      .forEach(dept => params.append("dept", dept));
+    const encoded = params.toString();
+    query = encoded ? `?${encoded}` : "";
+  }
+  state.leaderboards = await api(`/api/dashboard/leaderboard${query}`);
   renderLeaderboards();
 }
 
@@ -493,6 +562,7 @@ async function loadDashboard() {
 
     disposeUnusedCharts(["deptTrend", "eventPie"]);
     updateTrendFilterOptions();
+    updateLeaderboardFilterOptions();
 
     const dept = state.dashboard.selectedDept;
     const pieQuery = dept ? `?dept=${encodeURIComponent(dept)}` : "";
@@ -1193,6 +1263,33 @@ function bindEvents() {
     trendResetBtn.addEventListener("click", async () => {
       state.dashboard.selectedUserId = "";
       await loadDashboard();
+    });
+  }
+  const leaderboardDeptA = document.getElementById("leaderboardDeptA");
+  if (leaderboardDeptA) {
+    leaderboardDeptA.addEventListener("change", async e => {
+      state.dashboard.leaderboardDeptA = e.target.value;
+      normalizeLeaderboardDeptSelection("A");
+      updateLeaderboardFilterOptions();
+      await loadLeaderboards();
+    });
+  }
+  const leaderboardDeptB = document.getElementById("leaderboardDeptB");
+  if (leaderboardDeptB) {
+    leaderboardDeptB.addEventListener("change", async e => {
+      state.dashboard.leaderboardDeptB = e.target.value;
+      normalizeLeaderboardDeptSelection("B");
+      updateLeaderboardFilterOptions();
+      await loadLeaderboards();
+    });
+  }
+  const leaderboardAllBtn = document.getElementById("leaderboardAllBtn");
+  if (leaderboardAllBtn) {
+    leaderboardAllBtn.addEventListener("click", async () => {
+      state.dashboard.leaderboardDeptA = "";
+      state.dashboard.leaderboardDeptB = "";
+      updateLeaderboardFilterOptions();
+      await loadLeaderboards();
     });
   }
 
