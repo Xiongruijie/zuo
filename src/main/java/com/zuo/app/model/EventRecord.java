@@ -13,6 +13,7 @@ public class EventRecord {
     public String dept;
     public Long categoryId;
     public String categoryName;
+    public Long ruleId;
     public String eventType;
     public LocalDate occurredAt;
     public String responsibility;

@@ -27,7 +27,6 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDate;
-import java.time.YearMonth;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -50,9 +49,14 @@ public class UserController {
     public ApiResponse<List<Map<String, Object>>> list(HttpSession session) {
         SessionUser login = access.requireLogin(session);
         Map<Long, Double> monthScoreMap = scoreService.buildCurrentMonthScoreMap();
+        Map<Long, Double> yearScoreMap = scoreService.buildCurrentYearScoreMap();
         List<Map<String, Object>> data = store.listUsers().stream()
                 .filter(user -> access.canViewUser(login, user))
-                .map(user -> toSafeMap(user, monthScoreMap.getOrDefault(user.id, 100.0)))
+                .map(user -> toSafeMap(
+                        user,
+                        monthScoreMap.getOrDefault(user.id, 100.0),
+                        yearScoreMap.getOrDefault(user.id, 100.0)
+                ))
                 .toList();
         return ApiResponse.ok(data);
     }
@@ -87,38 +91,56 @@ public class UserController {
     @PutMapping("/{id}")
     public ApiResponse<Map<String, Object>> update(@PathVariable Long id, @RequestBody UserAccount req, HttpSession session) {
         SessionUser login = access.requireLogin(session);
-        access.requireAnyRole(login, Role.ROOT_ADMIN, Role.BRANCH_ADMIN);
+        access.requireAnyRole(login, Role.ROOT_ADMIN, Role.BRANCH_ADMIN, Role.DEPT_LEADER);
 
         UserAccount current = store.findUserById(id);
         if (current == null) {
             throw new AppException(404, "\u7528\u6237\u4e0d\u5b58\u5728");
         }
-        if (login.role == Role.BRANCH_ADMIN && !login.dept.equals(current.dept)) {
-            throw new AppException(403, "\u79d1\u5ba4\u7ba1\u7406\u5458\u53ea\u80fd\u4fee\u6539\u672c\u79d1\u5ba4\u7528\u6237");
-        }
+        assertCanEditUser(login, current);
 
+        if (StringUtils.hasText(req.username)) {
+            String nextUsername = req.username.trim();
+            if (!nextUsername.equals(current.username) && store.existsUsername(nextUsername)) {
+                throw new AppException(400, "\u7528\u6237\u540d\u5df2\u5b58\u5728");
+            }
+            current.username = nextUsername;
+        }
         if (StringUtils.hasText(req.password)) {
             current.password = req.password;
         }
         if (StringUtils.hasText(req.name)) {
             current.name = req.name;
         }
-        if (req.role != null && login.role == Role.ROOT_ADMIN) {
-            current.role = req.role;
-        }
-        if (StringUtils.hasText(req.dept)) {
-            current.dept = req.dept;
-        }
-        if (StringUtils.hasText(req.branch) && login.role == Role.ROOT_ADMIN) {
-            current.branch = req.branch;
-        }
-        if (login.role == Role.BRANCH_ADMIN) {
+
+        if (login.role == Role.ROOT_ADMIN) {
+            if (req.role != null) {
+                current.role = req.role;
+            }
+            if (StringUtils.hasText(req.dept)) {
+                current.dept = req.dept;
+            }
+            if (StringUtils.hasText(req.branch)) {
+                current.branch = req.branch;
+            }
+        } else if (login.role == Role.BRANCH_ADMIN) {
+            if (req.role != null) {
+                if (req.role != Role.STAFF && req.role != Role.DEPT_LEADER) {
+                    throw new AppException(403, "BRANCH_ADMIN can only set role to STAFF or DEPT_LEADER");
+                }
+                current.role = req.role;
+            }
             current.branch = login.branch;
             current.dept = login.dept;
-            if (current.role == Role.ROOT_ADMIN || current.role == Role.BRANCH_ADMIN) {
-                throw new AppException(403, "\u79d1\u5ba4\u7ba1\u7406\u5458\u4e0d\u80fd\u4fee\u6539\u515a\u603b\u652f\u7ba1\u7406\u5458\u6216\u79d1\u5ba4\u7ba1\u7406\u5458\u89d2\u8272");
+        } else if (login.role == Role.DEPT_LEADER) {
+            if (req.role != null && req.role != Role.STAFF) {
+                throw new AppException(403, "DEPT_LEADER can only set role to STAFF");
             }
+            current.role = Role.STAFF;
+            current.branch = login.branch;
+            current.dept = login.dept;
         }
+
         current.enabled = req.enabled;
 
         store.saveUser(current);
@@ -203,24 +225,30 @@ public class UserController {
                 .body(ExcelUtil.userTemplate());
     }
 
-    @PostMapping("/reset-month-score")
-    public ApiResponse<Map<String, Object>> resetMonthScore(HttpSession session) {
+    @PostMapping({"/annual-score-summary", "/reset-month-score"})
+    public ApiResponse<Map<String, Object>> annualScoreSummary(
+            @RequestParam(name = "year", required = false) Integer year,
+            HttpSession session
+    ) {
         SessionUser login = access.requireLogin(session);
         access.requireAnyRole(login, Role.ROOT_ADMIN);
 
-        int resetUsers = scoreService.resetCurrentMonthScores(login);
+        int targetYear = year == null ? LocalDate.now().getYear() : year;
+        int carriedUsers = scoreService.summarizeYearAndCarryToNext(targetYear, login);
         Map<String, Object> result = new HashMap<>();
-        result.put("month", YearMonth.now().toString());
-        result.put("resetUsers", resetUsers);
+        result.put("year", targetYear);
+        result.put("nextYear", targetYear + 1);
+        result.put("carriedUsers", carriedUsers);
+        result.put("resetUsers", carriedUsers);
         result.put("operateDate", LocalDate.now().toString());
-        return ApiResponse.ok("\u5f53\u6708\u5206\u503c\u5df2\u91cd\u7f6e\u4e3a100", result);
+        return ApiResponse.ok("年度分数总结完成", result);
     }
 
     private Map<String, Object> toSafeMap(UserAccount user) {
-        return toSafeMap(user, calcCurrentMonthScore(user.id));
+        return toSafeMap(user, calcCurrentMonthScore(user.id), calcCurrentYearScore(user.id));
     }
 
-    private Map<String, Object> toSafeMap(UserAccount user, double monthScore) {
+    private Map<String, Object> toSafeMap(UserAccount user, double monthScore, double yearScore) {
         Map<String, Object> item = new HashMap<>();
         item.put("id", user.id);
         item.put("username", user.username);
@@ -231,6 +259,7 @@ public class UserController {
         item.put("dept", user.dept);
         item.put("enabled", user.enabled);
         item.put("monthScore", scoreService.roundTo1(monthScore));
+        item.put("yearScore", scoreService.roundTo1(yearScore));
         return item;
     }
 
@@ -241,6 +270,13 @@ public class UserController {
         return scoreService.buildCurrentMonthScoreMap().getOrDefault(userId, 100.0);
     }
 
+    private double calcCurrentYearScore(Long userId) {
+        if (userId == null) {
+            return 100.0;
+        }
+        return scoreService.buildCurrentYearScoreMap().getOrDefault(userId, 100.0);
+    }
+
     private void validate(UserAccount req) {
         if (req == null || !StringUtils.hasText(req.username) || !StringUtils.hasText(req.password)
                 || !StringUtils.hasText(req.name) || req.role == null || !StringUtils.hasText(req.branch)
@@ -248,4 +284,36 @@ public class UserController {
             throw new AppException(400, "\u7528\u6237\u53c2\u6570\u4e0d\u5b8c\u6574");
         }
     }
+
+    private void assertCanEditUser(SessionUser login, UserAccount target) {
+        if (login.role == Role.ROOT_ADMIN) {
+            if (target.role == Role.ROOT_ADMIN) {
+                throw new AppException(403, "ROOT_ADMIN cannot edit ROOT_ADMIN");
+            }
+            return;
+        }
+
+        if (login.role == Role.BRANCH_ADMIN) {
+            if (!login.dept.equals(target.dept)) {
+                throw new AppException(403, "BRANCH_ADMIN can only edit users in same dept");
+            }
+            if (target.role == Role.ROOT_ADMIN || target.role == Role.BRANCH_ADMIN) {
+                throw new AppException(403, "BRANCH_ADMIN can only edit dept leader or staff");
+            }
+            return;
+        }
+
+        if (login.role == Role.DEPT_LEADER) {
+            if (!login.dept.equals(target.dept)) {
+                throw new AppException(403, "DEPT_LEADER can only edit users in same dept");
+            }
+            if (target.role != Role.STAFF) {
+                throw new AppException(403, "DEPT_LEADER can only edit staff");
+            }
+            return;
+        }
+
+        throw new AppException(403, "No permission");
+    }
 }
+

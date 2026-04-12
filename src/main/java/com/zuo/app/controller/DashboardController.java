@@ -69,7 +69,7 @@ public class DashboardController {
         SessionUser login = access.requireLogin(session);
         access.requireAnyRole(login, Role.ROOT_ADMIN, Role.BRANCH_ADMIN);
 
-        Map<Long, Double> scoreMap = scoreService.buildCurrentMonthScoreMap();
+        Map<Long, Double> scoreMap = scoreService.buildCurrentYearScoreMap();
         List<Map<String, Object>> result = new ArrayList<>();
         List<UserAccount> nonRootUsers = store.listUsers().stream()
                 .filter(user -> user.role != Role.ROOT_ADMIN)
@@ -168,7 +168,9 @@ public class DashboardController {
             row.put("role", user.role);
             row.put("roleLabel", user.role.getLabel());
             row.put("dept", user.dept);
-            row.put("monthScore", scoreMap.getOrDefault(user.id, 100.0));
+            double score = scoreMap.getOrDefault(user.id, 100.0);
+            row.put("yearScore", score);
+            row.put("monthScore", score);
             rows.add(row);
         }
         return rows;

@@ -1,4 +1,4 @@
--- MySQL 5.7 init script for Zuo system
+﻿-- MySQL 5.7 init script for Zuo system
 -- usage:
 --   mysql -uroot -p < zuo.sql
 
@@ -11,6 +11,10 @@ CREATE DATABASE IF NOT EXISTS `zuo`
 USE `zuo`;
 
 DROP TABLE IF EXISTS `system_setting`;
+DROP TABLE IF EXISTS `event_rule_staff_positive`;
+DROP TABLE IF EXISTS `event_rule_staff_alert`;
+DROP TABLE IF EXISTS `event_rule_manager_positive`;
+DROP TABLE IF EXISTS `event_rule_manager_alert`;
 DROP TABLE IF EXISTS `warning_status`;
 DROP TABLE IF EXISTS `feedback`;
 DROP TABLE IF EXISTS `style_event`;
@@ -101,24 +105,79 @@ CREATE TABLE `system_setting` (
   PRIMARY KEY (`setting_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE `event_rule_staff_positive` (
+  `id` BIGINT NOT NULL,
+  `dept_name` VARCHAR(128) NULL,
+  `major_category` VARCHAR(128) NOT NULL,
+  `minor_category` VARCHAR(128) NOT NULL,
+  `scene_text` VARCHAR(500) NULL,
+  `indicator_text` VARCHAR(500) NULL,
+  `score_hint` VARCHAR(200) NULL,
+  `sort_no` INT NOT NULL DEFAULT 1,
+  `enabled` TINYINT(1) NOT NULL DEFAULT 1,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_event_rule_staff_positive_dept` (`dept_name`),
+  KEY `idx_event_rule_staff_positive_sort` (`sort_no`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE `event_rule_staff_alert` (
+  `id` BIGINT NOT NULL,
+  `dept_name` VARCHAR(128) NULL,
+  `major_category` VARCHAR(128) NOT NULL,
+  `minor_category` VARCHAR(128) NOT NULL,
+  `scene_text` VARCHAR(500) NULL,
+  `indicator_text` VARCHAR(500) NULL,
+  `score_hint` VARCHAR(200) NULL,
+  `sort_no` INT NOT NULL DEFAULT 1,
+  `enabled` TINYINT(1) NOT NULL DEFAULT 1,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_event_rule_staff_alert_dept` (`dept_name`),
+  KEY `idx_event_rule_staff_alert_sort` (`sort_no`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE `event_rule_manager_positive` (
+  `id` BIGINT NOT NULL,
+  `dept_name` VARCHAR(128) NULL,
+  `major_category` VARCHAR(128) NOT NULL,
+  `minor_category` VARCHAR(128) NOT NULL,
+  `scene_text` VARCHAR(500) NULL,
+  `indicator_text` VARCHAR(500) NULL,
+  `score_hint` VARCHAR(200) NULL,
+  `sort_no` INT NOT NULL DEFAULT 1,
+  `enabled` TINYINT(1) NOT NULL DEFAULT 1,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_event_rule_manager_positive_dept` (`dept_name`),
+  KEY `idx_event_rule_manager_positive_sort` (`sort_no`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE `event_rule_manager_alert` (
+  `id` BIGINT NOT NULL,
+  `dept_name` VARCHAR(128) NULL,
+  `major_category` VARCHAR(128) NOT NULL,
+  `minor_category` VARCHAR(128) NOT NULL,
+  `scene_text` VARCHAR(500) NULL,
+  `indicator_text` VARCHAR(500) NULL,
+  `score_hint` VARCHAR(200) NULL,
+  `sort_no` INT NOT NULL DEFAULT 1,
+  `enabled` TINYINT(1) NOT NULL DEFAULT 1,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_event_rule_manager_alert_dept` (`dept_name`),
+  KEY `idx_event_rule_manager_alert_sort` (`sort_no`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 INSERT INTO `sys_user` (`id`, `username`, `password`, `name`, `role`, `branch_name`, `dept_name`, `enabled`) VALUES
-(1001, 'root',    '123456', '技术保障部党总支管理员', 'ROOT_ADMIN',   '技术保障部党总支', '党总支办公室', 1),
-(1002, 'branch',  '123456', '运行保障室管理员',       'BRANCH_ADMIN', '技术保障部党总支', '运行保障室',   1),
-(1003, 'branch2', '123456', '装备维护室管理员',       'BRANCH_ADMIN', '技术保障部党总支', '装备维护室',   1),
-(1004, 'staff',   '123456', '运行保障室员工甲',       'STAFF',        '技术保障部党总支', '运行保障室',   1),
-(1005, 'staff2',  '123456', '装备维护室员工乙',       'STAFF',        '技术保障部党总支', '装备维护室',   1);
-
-INSERT INTO `category` (`id`, `name`, `parent_id`, `sort_no`, `enabled`) VALUES
-(2001, '正面事件',   0,    1, 1),
-(2002, '负面事件',   0,    2, 1),
-(2003, '服务群众',   2001, 1, 1),
-(2004, '纪律作风',   2002, 1, 1);
-
-INSERT INTO `style_event`
-(`id`, `description`, `score_delta`, `owner_user_id`, `owner_name`, `owner_username`, `branch_name`, `dept_name`, `category_id`, `category_name`, `event_type`, `occurred_at`, `responsibility`) VALUES
-(3001, '主动加班完成专项任务',    5.00, 1004, '运行保障室员工甲', 'staff',   '技术保障部党总支', '运行保障室', 2003, '服务群众', '正面事件', '2026-02-13', '运行保障室员工甲'),
-(3002, '服务投诉处理不及时',     -8.00, 1004, '运行保障室员工甲', 'staff',   '技术保障部党总支', '运行保障室', 2004, '纪律作风', '负面事件', '2026-02-17', '运行保障室员工甲'),
-(3003, '设备巡检计划提前完成',    4.00, 1003, '装备维护室管理员', 'branch2', '技术保障部党总支', '装备维护室', 2003, '服务群众', '正面事件', '2026-02-20', '装备维护室管理员'),
-(3004, '设备维护记录填报延迟',   -6.00, 1005, '装备维护室员工乙', 'staff2',  '技术保障部党总支', '装备维护室', 2004, '纪律作风', '负面事件', '2026-02-24', '装备维护室员工乙');
+(1001, 'root',    '123456', '党总支管理员',     'ROOT_ADMIN',   '技术保障部党总支', '党总支办公室', 1),
+(1002, 'branch',  '123456', '运行保障室管理员', 'BRANCH_ADMIN', '技术保障部党总支', '运行保障室',   1),
+(1003, 'branch2', '123456', '装备维护室管理员', 'BRANCH_ADMIN', '技术保障部党总支', '装备维护室',   1),
+(1004, 'staff',   '123456', '运行保障室员工甲', 'STAFF',        '技术保障部党总支', '运行保障室',   1),
+(1005, 'staff2',  '123456', '装备维护室员工乙', 'STAFF',        '技术保障部党总支', '装备维护室',   1);
 
 SET FOREIGN_KEY_CHECKS = 1;

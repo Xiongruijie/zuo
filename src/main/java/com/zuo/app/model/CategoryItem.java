@@ -6,4 +6,5 @@ public class CategoryItem {
     public Long parentId;
     public int sort;
     public boolean enabled = true;
+    public String targetScope;
 }

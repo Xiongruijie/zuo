@@ -36,18 +36,18 @@ public class FeedbackController {
     @PostMapping("/public")
     public ApiResponse<FeedbackRecord> submitPublic(@RequestBody FeedbackRecord req) {
         if (req == null || !StringUtils.hasText(req.content)) {
-            throw new AppException(400, "反馈内容不能为空");
+            throw new AppException(400, "feedback content is required");
         }
         FeedbackRecord item = new FeedbackRecord();
         item.anonymous = req.anonymous;
         item.content = req.content;
-        item.branch = StringUtils.hasText(req.branch) ? req.branch : "未指定";
-        item.reporterName = req.anonymous ? "匿名" : req.reporterName;
+        item.branch = StringUtils.hasText(req.branch) ? req.branch : "unspecified";
+        item.reporterName = req.anonymous ? "anonymous" : req.reporterName;
         item.reporterContact = req.anonymous ? "" : req.reporterContact;
         item.status = "pending";
         item.createdAt = LocalDateTime.now();
         store.saveFeedback(item);
-        return ApiResponse.ok("提交成功", item);
+        return ApiResponse.ok("submitted", item);
     }
 
     @GetMapping
@@ -68,14 +68,14 @@ public class FeedbackController {
 
         FeedbackRecord item = store.findFeedbackById(id);
         if (item == null) {
-            throw new AppException(404, "反馈不存在");
+            throw new AppException(404, "feedback not found");
         }
         if (login.role != Role.ROOT_ADMIN && !login.branch.equals(item.branch)) {
-            throw new AppException(403, "只能处理本党支部反馈");
+            throw new AppException(403, "can only handle feedback in current branch");
         }
 
         item.status = StringUtils.hasText(req.status) ? req.status : item.status;
         store.saveFeedback(item);
-        return ApiResponse.ok("更新成功", item);
+        return ApiResponse.ok("updated", item);
     }
 }

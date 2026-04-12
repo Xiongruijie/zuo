@@ -3,6 +3,7 @@ package com.zuo.app.service;
 import com.zuo.app.model.CaptchaItem;
 import com.zuo.app.model.CategoryItem;
 import com.zuo.app.model.EventRecord;
+import com.zuo.app.model.EventRuleItem;
 import com.zuo.app.model.FeedbackRecord;
 import com.zuo.app.model.Role;
 import com.zuo.app.model.UserAccount;
@@ -30,6 +31,15 @@ import java.util.concurrent.atomic.AtomicLong;
 @Component
 public class InMemoryStore {
 
+    private static final String RULE_SCOPE_STAFF = "STAFF";
+    private static final String RULE_SCOPE_MANAGER = "MANAGER";
+    private static final String EVENT_NATURE_POSITIVE = "POSITIVE";
+    private static final String EVENT_NATURE_ALERT = "ALERT";
+    private static final String RULE_TABLE_STAFF_POSITIVE = "event_rule_staff_positive";
+    private static final String RULE_TABLE_STAFF_ALERT = "event_rule_staff_alert";
+    private static final String RULE_TABLE_MANAGER_POSITIVE = "event_rule_manager_positive";
+    private static final String RULE_TABLE_MANAGER_ALERT = "event_rule_manager_alert";
+
     private final boolean demoMode;
     private final JdbcTemplate jdbc;
 
@@ -39,11 +49,13 @@ public class InMemoryStore {
     private final AtomicLong demoCategorySeq = new AtomicLong(2000);
     private final AtomicLong demoEventSeq = new AtomicLong(3000);
     private final AtomicLong demoFeedbackSeq = new AtomicLong(4000);
+    private final AtomicLong demoEventRuleSeq = new AtomicLong(5000);
 
     private final Map<Long, UserAccount> demoUsers = new ConcurrentHashMap<>();
     private final Map<Long, CategoryItem> demoCategories = new ConcurrentHashMap<>();
     private final Map<Long, EventRecord> demoEvents = new ConcurrentHashMap<>();
     private final Map<Long, FeedbackRecord> demoFeedbacks = new ConcurrentHashMap<>();
+    private final Map<Long, EventRuleItem> demoEventRules = new ConcurrentHashMap<>();
     private final Map<String, String> demoWarningStatus = new ConcurrentHashMap<>();
     private final Map<String, String> demoSystemSettings = new ConcurrentHashMap<>();
 
@@ -279,9 +291,14 @@ public class InMemoryStore {
     public void deleteCategory(Long id) {
         if (demoMode) {
             demoCategories.remove(id);
+            deleteCategoryScope(id);
             return;
         }
+        // Keep historical event category names unchanged while removing category master data.
+        // Only detach numeric category_id reference to allow category deletion safely.
+        jdbc.update("update style_event set category_id = null where category_id = ?", id);
         jdbc.update("delete from category where id = ?", id);
+        deleteCategoryScope(id);
     }
 
     public List<EventRecord> listEvents() {
@@ -352,6 +369,175 @@ public class InMemoryStore {
             return;
         }
         jdbc.update("delete from style_event where id = ?", id);
+    }
+
+    public List<EventRuleItem> listEventRules() {
+        if (demoMode) {
+            List<EventRuleItem> list = new ArrayList<>(demoEventRules.values());
+            list.sort(Comparator
+                    .comparing((EventRuleItem item) -> item.ruleScope == null ? "" : item.ruleScope)
+                    .thenComparing(item -> item.eventNature == null ? "" : item.eventNature)
+                    .thenComparing(item -> item.dept == null ? "" : item.dept)
+                    .thenComparingInt(item -> item.sort)
+                    .thenComparing(item -> item.id == null ? Long.MAX_VALUE : item.id));
+            return list;
+        }
+        return jdbc.query("""
+                select id, rule_scope, event_nature, dept_name, major_category, minor_category,
+                       scene_text, indicator_text, score_hint, sort_no, enabled
+                from (
+                  select id, 'STAFF' as rule_scope, 'POSITIVE' as event_nature, dept_name, major_category, minor_category,
+                         scene_text, indicator_text, score_hint, sort_no, enabled
+                  from event_rule_staff_positive
+                  union all
+                  select id, 'STAFF' as rule_scope, 'ALERT' as event_nature, dept_name, major_category, minor_category,
+                         scene_text, indicator_text, score_hint, sort_no, enabled
+                  from event_rule_staff_alert
+                  union all
+                  select id, 'MANAGER' as rule_scope, 'POSITIVE' as event_nature, dept_name, major_category, minor_category,
+                         scene_text, indicator_text, score_hint, sort_no, enabled
+                  from event_rule_manager_positive
+                  union all
+                  select id, 'MANAGER' as rule_scope, 'ALERT' as event_nature, dept_name, major_category, minor_category,
+                         scene_text, indicator_text, score_hint, sort_no, enabled
+                  from event_rule_manager_alert
+                ) all_rules
+                order by rule_scope, event_nature, dept_name, sort_no, id
+                """, eventRuleMapper());
+    }
+
+    public EventRuleItem findEventRuleById(Long id) {
+        if (demoMode) {
+            return demoEventRules.get(id);
+        }
+        if (id == null || id <= 0) {
+            return null;
+        }
+        return queryOne("""
+                select id, rule_scope, event_nature, dept_name, major_category, minor_category,
+                       scene_text, indicator_text, score_hint, sort_no, enabled
+                from (
+                  select id, 'STAFF' as rule_scope, 'POSITIVE' as event_nature, dept_name, major_category, minor_category,
+                         scene_text, indicator_text, score_hint, sort_no, enabled
+                  from event_rule_staff_positive where id = ?
+                  union all
+                  select id, 'STAFF' as rule_scope, 'ALERT' as event_nature, dept_name, major_category, minor_category,
+                         scene_text, indicator_text, score_hint, sort_no, enabled
+                  from event_rule_staff_alert where id = ?
+                  union all
+                  select id, 'MANAGER' as rule_scope, 'POSITIVE' as event_nature, dept_name, major_category, minor_category,
+                         scene_text, indicator_text, score_hint, sort_no, enabled
+                  from event_rule_manager_positive where id = ?
+                  union all
+                  select id, 'MANAGER' as rule_scope, 'ALERT' as event_nature, dept_name, major_category, minor_category,
+                         scene_text, indicator_text, score_hint, sort_no, enabled
+                  from event_rule_manager_alert where id = ?
+                ) all_rules
+                limit 1
+                """, eventRuleMapper(), id, id, id, id);
+    }
+
+    public EventRuleItem saveEventRule(EventRuleItem item) {
+        if (demoMode) {
+            if (item.id == null) {
+                item.id = demoEventRuleSeq.incrementAndGet();
+            }
+            demoEventRules.put(item.id, item);
+            return item;
+        }
+
+        String targetTable = resolveRuleTable(item.ruleScope, item.eventNature);
+        if (item.id == null) {
+            item.id = nextEventRuleId();
+            String sql = "insert into " + targetTable + """
+                    (id, dept_name, major_category, minor_category, scene_text, indicator_text, score_hint, sort_no, enabled)
+                    values (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """;
+            jdbc.update(connection -> {
+                PreparedStatement ps = connection.prepareStatement(sql);
+                bindEventRule(ps, item);
+                return ps;
+            });
+            return item;
+        }
+
+        String sourceTable = findEventRuleTableById(item.id);
+        if (sourceTable == null) {
+            String sql = "insert into " + targetTable + """
+                    (id, dept_name, major_category, minor_category, scene_text, indicator_text, score_hint, sort_no, enabled)
+                    values (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """;
+            jdbc.update(connection -> {
+                PreparedStatement ps = connection.prepareStatement(sql);
+                bindEventRule(ps, item);
+                return ps;
+            });
+            return item;
+        }
+
+        if (!sourceTable.equals(targetTable)) {
+            jdbc.update("delete from " + sourceTable + " where id = ?", item.id);
+            String sql = "insert into " + targetTable + """
+                    (id, dept_name, major_category, minor_category, scene_text, indicator_text, score_hint, sort_no, enabled)
+                    values (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """;
+            jdbc.update(connection -> {
+                PreparedStatement ps = connection.prepareStatement(sql);
+                bindEventRule(ps, item);
+                return ps;
+            });
+            return item;
+        }
+
+        String updateSql = "update " + targetTable + """
+                set dept_name = ?, major_category = ?, minor_category = ?, scene_text = ?, indicator_text = ?,
+                    score_hint = ?, sort_no = ?, enabled = ?
+                where id = ?
+                """;
+        jdbc.update(updateSql, ps -> {
+            bindEventRuleUpdate(ps, item);
+            ps.setLong(9, item.id);
+        });
+        return item;
+    }
+
+    public void deleteEventRule(Long id) {
+        if (demoMode) {
+            demoEventRules.remove(id);
+            return;
+        }
+        String table = findEventRuleTableById(id);
+        if (table == null) {
+            return;
+        }
+        jdbc.update("delete from " + table + " where id = ?", id);
+    }
+
+    public void clearEventRules(String ruleScope, String eventNature, String dept) {
+        if (demoMode) {
+            demoEventRules.entrySet().removeIf(entry -> {
+                EventRuleItem item = entry.getValue();
+                if (item == null) {
+                    return false;
+                }
+                return equalsIgnoreCase(item.ruleScope, ruleScope)
+                        && equalsIgnoreCase(item.eventNature, eventNature)
+                        && equalsNullableTrimmed(item.dept, dept);
+            });
+            return;
+        }
+
+        String table = resolveRuleTable(ruleScope, eventNature);
+        if (dept == null || dept.isBlank()) {
+            jdbc.update(
+                    "delete from " + table + " where dept_name is null or dept_name = ''"
+            );
+            return;
+        }
+        jdbc.update(
+                "delete from " + table + " where dept_name = ?",
+                dept
+        );
     }
 
     public List<FeedbackRecord> listFeedbacks() {
@@ -483,6 +669,38 @@ public class InMemoryStore {
         }
     }
 
+    public void deleteSystemSetting(String settingKey) {
+        if (settingKey == null || settingKey.isBlank()) {
+            return;
+        }
+        if (demoMode) {
+            demoSystemSettings.remove(settingKey);
+            return;
+        }
+        jdbc.update("delete from system_setting where setting_key = ?", settingKey);
+    }
+
+    public String getCategoryScope(Long categoryId) {
+        if (categoryId == null || categoryId <= 0) {
+            return null;
+        }
+        return getSystemSetting("category.scope." + categoryId);
+    }
+
+    public void upsertCategoryScope(Long categoryId, String scope) {
+        if (categoryId == null || categoryId <= 0 || scope == null || scope.isBlank()) {
+            return;
+        }
+        upsertSystemSetting("category.scope." + categoryId, scope);
+    }
+
+    public void deleteCategoryScope(Long categoryId) {
+        if (categoryId == null || categoryId <= 0) {
+            return;
+        }
+        deleteSystemSetting("category.scope." + categoryId);
+    }
+
     private RowMapper<UserAccount> userMapper() {
         return (rs, rowNum) -> {
             UserAccount user = new UserAccount();
@@ -548,6 +766,24 @@ public class InMemoryStore {
         };
     }
 
+    private RowMapper<EventRuleItem> eventRuleMapper() {
+        return (rs, rowNum) -> {
+            EventRuleItem item = new EventRuleItem();
+            item.id = rs.getLong("id");
+            item.ruleScope = rs.getString("rule_scope");
+            item.eventNature = rs.getString("event_nature");
+            item.dept = rs.getString("dept_name");
+            item.majorCategory = rs.getString("major_category");
+            item.minorCategory = rs.getString("minor_category");
+            item.sceneText = rs.getString("scene_text");
+            item.indicatorText = rs.getString("indicator_text");
+            item.scoreHint = rs.getString("score_hint");
+            item.sort = rs.getInt("sort_no");
+            item.enabled = rs.getBoolean("enabled");
+            return item;
+        };
+    }
+
     private <T> T queryOne(String sql, RowMapper<T> mapper, Object... args) {
         try {
             return jdbc.queryForObject(sql, mapper, args);
@@ -565,6 +801,10 @@ public class InMemoryStore {
                   primary key (setting_key)
                 ) engine=InnoDB default charset=utf8mb4
                 """);
+        createEventRuleTable(RULE_TABLE_STAFF_POSITIVE);
+        createEventRuleTable(RULE_TABLE_STAFF_ALERT);
+        createEventRuleTable(RULE_TABLE_MANAGER_POSITIVE);
+        createEventRuleTable(RULE_TABLE_MANAGER_ALERT);
     }
 
     private void bindEvent(PreparedStatement ps, EventRecord event) throws java.sql.SQLException {
@@ -586,56 +826,141 @@ public class InMemoryStore {
         ps.setString(12, event.responsibility);
     }
 
-    private void initDemoData() {
-        String orgBranch = "技术保障部党总支";
-        String runDept = "运行保障室";
-        String maintainDept = "装备维护室";
+    private void bindEventRule(PreparedStatement ps, EventRuleItem item) throws java.sql.SQLException {
+        ps.setLong(1, item.id == null ? 0L : item.id);
+        if (item.dept == null || item.dept.isBlank()) {
+            ps.setNull(2, java.sql.Types.VARCHAR);
+        } else {
+            ps.setString(2, item.dept);
+        }
+        ps.setString(3, item.majorCategory);
+        ps.setString(4, item.minorCategory);
+        ps.setString(5, item.sceneText);
+        ps.setString(6, item.indicatorText);
+        ps.setString(7, item.scoreHint);
+        ps.setInt(8, item.sort <= 0 ? 1 : item.sort);
+        ps.setBoolean(9, item.enabled);
+    }
 
-        UserAccount root = newUser("root", "123456", "技术保障部党总支管理员", Role.ROOT_ADMIN, orgBranch, "党总支办公室");
-        UserAccount runAdmin = newUser("branch", "123456", "运行保障室管理员", Role.BRANCH_ADMIN, orgBranch, runDept);
-        UserAccount maintainAdmin = newUser("branch2", "123456", "装备维护室管理员", Role.BRANCH_ADMIN, orgBranch, maintainDept);
-        UserAccount runStaff = newUser("staff", "123456", "运行保障室员工甲", Role.STAFF, orgBranch, runDept);
-        UserAccount maintainStaff = newUser("staff2", "123456", "装备维护室员工乙", Role.STAFF, orgBranch, maintainDept);
+    private void bindEventRuleUpdate(PreparedStatement ps, EventRuleItem item) throws java.sql.SQLException {
+        if (item.dept == null || item.dept.isBlank()) {
+            ps.setNull(1, java.sql.Types.VARCHAR);
+        } else {
+            ps.setString(1, item.dept);
+        }
+        ps.setString(2, item.majorCategory);
+        ps.setString(3, item.minorCategory);
+        ps.setString(4, item.sceneText);
+        ps.setString(5, item.indicatorText);
+        ps.setString(6, item.scoreHint);
+        ps.setInt(7, item.sort <= 0 ? 1 : item.sort);
+        ps.setBoolean(8, item.enabled);
+    }
+
+    private void createEventRuleTable(String tableName) {
+        String sql = String.format("""
+                create table if not exists %s (
+                  id bigint not null,
+                  dept_name varchar(128) null,
+                  major_category varchar(128) not null,
+                  minor_category varchar(128) not null,
+                  scene_text varchar(500) null,
+                  indicator_text varchar(500) null,
+                  score_hint varchar(200) null,
+                  sort_no int not null default 1,
+                  enabled tinyint(1) not null default 1,
+                  created_at datetime not null default current_timestamp,
+                  updated_at datetime not null default current_timestamp on update current_timestamp,
+                  primary key (id),
+                  key idx_event_rule_dept (dept_name),
+                  key idx_event_rule_sort (sort_no)
+                ) engine=InnoDB default charset=utf8mb4
+                """, tableName);
+        jdbc.execute(sql);
+    }
+
+    private String resolveRuleTable(String ruleScope, String eventNature) {
+        String scope = (ruleScope == null ? "" : ruleScope.trim()).toUpperCase();
+        String nature = (eventNature == null ? "" : eventNature.trim()).toUpperCase();
+        if (RULE_SCOPE_STAFF.equals(scope) && EVENT_NATURE_POSITIVE.equals(nature)) {
+            return RULE_TABLE_STAFF_POSITIVE;
+        }
+        if (RULE_SCOPE_STAFF.equals(scope) && EVENT_NATURE_ALERT.equals(nature)) {
+            return RULE_TABLE_STAFF_ALERT;
+        }
+        if (RULE_SCOPE_MANAGER.equals(scope) && EVENT_NATURE_POSITIVE.equals(nature)) {
+            return RULE_TABLE_MANAGER_POSITIVE;
+        }
+        if (RULE_SCOPE_MANAGER.equals(scope) && EVENT_NATURE_ALERT.equals(nature)) {
+            return RULE_TABLE_MANAGER_ALERT;
+        }
+        throw new IllegalArgumentException("Unknown rule scope/nature: " + ruleScope + "/" + eventNature);
+    }
+
+    private Long nextEventRuleId() {
+        Long max = jdbc.queryForObject("""
+                select coalesce(max(id), 0) as max_id
+                from (
+                  select max(id) as id from event_rule_staff_positive
+                  union all
+                  select max(id) as id from event_rule_staff_alert
+                  union all
+                  select max(id) as id from event_rule_manager_positive
+                  union all
+                  select max(id) as id from event_rule_manager_alert
+                ) t
+                """, Long.class);
+        return (max == null ? 0L : max) + 1L;
+    }
+
+    private String findEventRuleTableById(Long id) {
+        if (id == null || id <= 0) {
+            return null;
+        }
+        if (existsRuleInTable(RULE_TABLE_STAFF_POSITIVE, id)) return RULE_TABLE_STAFF_POSITIVE;
+        if (existsRuleInTable(RULE_TABLE_STAFF_ALERT, id)) return RULE_TABLE_STAFF_ALERT;
+        if (existsRuleInTable(RULE_TABLE_MANAGER_POSITIVE, id)) return RULE_TABLE_MANAGER_POSITIVE;
+        if (existsRuleInTable(RULE_TABLE_MANAGER_ALERT, id)) return RULE_TABLE_MANAGER_ALERT;
+        return null;
+    }
+
+    private boolean existsRuleInTable(String tableName, Long id) {
+        Integer count = jdbc.queryForObject(
+                "select count(1) from " + tableName + " where id = ?",
+                Integer.class,
+                id
+        );
+        return count != null && count > 0;
+    }
+
+    private boolean equalsIgnoreCase(String a, String b) {
+        String left = a == null ? "" : a.trim();
+        String right = b == null ? "" : b.trim();
+        return left.equalsIgnoreCase(right);
+    }
+
+    private boolean equalsNullableTrimmed(String a, String b) {
+        String left = a == null ? "" : a.trim();
+        String right = b == null ? "" : b.trim();
+        return left.equals(right);
+    }
+
+    private void initDemoData() {
+        String orgBranch = "tech-support-branch";
+        String runDept = "operations-office";
+        String maintainDept = "maintenance-office";
+
+        UserAccount root = newUser("root", "123456", "root-admin", Role.ROOT_ADMIN, orgBranch, "branch-office");
+        UserAccount runAdmin = newUser("branch", "123456", "operations-admin", Role.BRANCH_ADMIN, orgBranch, runDept);
+        UserAccount maintainAdmin = newUser("branch2", "123456", "maintenance-admin", Role.BRANCH_ADMIN, orgBranch, maintainDept);
+        UserAccount runStaff = newUser("staff", "123456", "operations-staff-a", Role.STAFF, orgBranch, runDept);
+        UserAccount maintainStaff = newUser("staff2", "123456", "maintenance-staff-b", Role.STAFF, orgBranch, maintainDept);
 
         saveUser(root);
         saveUser(runAdmin);
         saveUser(maintainAdmin);
         saveUser(runStaff);
         saveUser(maintainStaff);
-
-        CategoryItem positive = new CategoryItem();
-        positive.name = "正面事件";
-        positive.parentId = 0L;
-        positive.sort = 1;
-        positive.enabled = true;
-        saveCategory(positive);
-
-        CategoryItem negative = new CategoryItem();
-        negative.name = "负面事件";
-        negative.parentId = 0L;
-        negative.sort = 2;
-        negative.enabled = true;
-        saveCategory(negative);
-
-        CategoryItem service = new CategoryItem();
-        service.name = "服务群众";
-        service.parentId = positive.id;
-        service.sort = 1;
-        service.enabled = true;
-        saveCategory(service);
-
-        CategoryItem discipline = new CategoryItem();
-        discipline.name = "纪律作风";
-        discipline.parentId = negative.id;
-        discipline.sort = 1;
-        discipline.enabled = true;
-        saveCategory(discipline);
-
-        saveEvent(newEvent("主动加班完成专项任务", 5, runStaff, "正面事件", service.name, service.id, LocalDate.now().minusDays(14)));
-        saveEvent(newEvent("服务投诉处理不及时", -8, runStaff, "负面事件", discipline.name, discipline.id, LocalDate.now().minusDays(10)));
-        saveEvent(newEvent("设备巡检计划提前完成", 4, maintainAdmin, "正面事件", service.name, service.id, LocalDate.now().minusDays(7)));
-        saveEvent(newEvent("考勤纪律执行不到位", -5, runStaff, "负面事件", discipline.name, discipline.id, LocalDate.now().minusDays(3)));
-        saveEvent(newEvent("设备维护记录填报延迟", -6, maintainStaff, "负面事件", discipline.name, discipline.id, LocalDate.now().minusDays(2)));
     }
 
     private UserAccount newUser(String username, String password, String name, Role role, String branch, String dept) {
@@ -650,20 +975,5 @@ public class InMemoryStore {
         return user;
     }
 
-    private EventRecord newEvent(String description, double score, UserAccount owner, String eventType, String categoryName, Long categoryId, LocalDate day) {
-        EventRecord event = new EventRecord();
-        event.description = description;
-        event.scoreDelta = score;
-        event.ownerUserId = owner.id;
-        event.ownerName = owner.name;
-        event.ownerUsername = owner.username;
-        event.branch = owner.branch;
-        event.dept = owner.dept;
-        event.eventType = eventType;
-        event.categoryName = categoryName;
-        event.categoryId = categoryId;
-        event.occurredAt = day;
-        event.responsibility = owner.name;
-        return event;
-    }
 }
+

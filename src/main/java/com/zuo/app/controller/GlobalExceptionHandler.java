@@ -18,12 +18,12 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiResponse<Object>> handleValidation(MethodArgumentNotValidException ex) {
-        return ResponseEntity.badRequest().body(ApiResponse.fail("请求参数校验失败"));
+        return ResponseEntity.badRequest().body(ApiResponse.fail("request validation failed"));
     }
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Object>> handleAny(Exception ex) {
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(ApiResponse.fail("服务器异常，请稍后重试"));
+                .body(ApiResponse.fail("internal server error"));
     }
 }

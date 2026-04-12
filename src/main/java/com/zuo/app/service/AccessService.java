@@ -15,7 +15,7 @@ public class AccessService {
     public SessionUser requireLogin(HttpSession session) {
         Object raw = session.getAttribute(SESSION_KEY);
         if (!(raw instanceof SessionUser user)) {
-            throw new AppException(401, "请先登录");
+            throw new AppException(401, "please login first");
         }
         return user;
     }
@@ -26,7 +26,7 @@ public class AccessService {
                 return;
             }
         }
-        throw new AppException(403, "没有权限执行该操作");
+        throw new AppException(403, "no permission");
     }
 
     public boolean canViewUser(SessionUser viewer, UserAccount target) {
