@@ -1,0 +1,279 @@
+{% extends "platform/base.html" %}
+{% block content %}
+<style>
+    /* 用户管理页面样式 */
+    .management-section {
+        margin-bottom: 2rem;
+    }
+    
+    .section-title {
+        margin-bottom: 1rem;
+        padding-bottom: 0.5rem;
+        border-bottom: 1px solid #dee2e6;
+    }
+    
+    .form-card {
+        margin-bottom: 1.5rem;
+    }
+    
+    .list-group-item {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+</style>
+
+<h1>系统管理-用户管理</h1>
+
+<!-- 用户逻辑管理 -->
+<div class="management-section">
+    <h2 class="section-title">用户逻辑管理</h2>
+    
+    <div class="row">
+        <!-- 部门管理 -->
+        <div class="col-md-4">
+            <div class="card form-card">
+                <div class="card-header bg-primary text-white">
+                    <h5>部门管理</h5>
+                </div>
+                <div class="card-body">
+                    <form method="post" action="{{ url_for('problem_collection.problem_collection_admin.add_department') }}" class="mb-4">
+                        <div class="mb-3">
+                            <label class="form-label">部门名称</label>
+                            <input type="text" class="form-control" name="name" required placeholder="请输入部门名称">
+                        </div>
+                        <button type="submit" class="btn btn-primary w-100">添加部门</button>
+                    </form>
+                    
+                    <h6 class="text-muted mb-2">现有部门</h6>
+                    <ul class="list-group">
+                        {% for dept in departments %}
+                        <li class="list-group-item">
+                            <span>{{ dept.name }}</span>
+                            <a href="{{ url_for('problem_collection.problem_collection_admin.delete_department', id=dept.id) }}" 
+                               class="btn btn-sm btn-danger" 
+                               onclick="return confirm('确定要删除部门 {{ dept.name }} 吗？')">
+                                删除
+                            </a>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 支部管理 -->
+        <div class="col-md-4">
+            <div class="card form-card">
+                <div class="card-header bg-primary text-white">
+                    <h5>支部管理</h5>
+                </div>
+                <div class="card-body">
+                    <form method="post" action="{{ url_for('problem_collection.problem_collection_admin.add_office') }}" class="mb-4">
+                        <div class="mb-3">
+                            <label class="form-label">支部名称</label>
+                            <input type="text" class="form-control" name="name" required placeholder="请输入支部名称">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">所属部门</label>
+                            <select class="form-select" name="department_id" required>
+                                <option value="">请选择部门</option>
+                                {% for dept in departments %}
+                                <option value="{{ dept.id }}">{{ dept.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <button type="submit" class="btn btn-primary w-100">添加支部</button>
+                    </form>
+                    
+                    <h6 class="text-muted mb-2">现有支部</h6>
+                    <ul class="list-group">
+                        {% for office in offices %}
+                        <li class="list-group-item">
+                            <div>
+                                <span>{{ office.name }}</span>
+                                <small class="text-muted">({{ office.department.name }})</small>
+                            </div>
+                            <a href="{{ url_for('problem_collection.problem_collection_admin.delete_office', id=office.id) }}" 
+                               class="btn btn-sm btn-danger" 
+                               onclick="return confirm('确定要删除支部 {{ office.name }} 吗？')">
+                                删除
+                            </a>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 科室管理 -->
+        <div class="col-md-4">
+            <div class="card form-card">
+                <div class="card-header bg-primary text-white">
+                    <h5>科室管理</h5>
+                </div>
+                <div class="card-body">
+                    <form method="post" action="{{ url_for('problem_collection.problem_collection_admin.add_section') }}" class="mb-4">
+                        <div class="mb-3">
+                            <label class="form-label">科室名称</label>
+                            <input type="text" class="form-control" name="name" required placeholder="请输入科室名称">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">所属支部</label>
+                            <select class="form-select" name="office_id" required>
+                                <option value="">请选择支部</option>
+                                {% for office in offices %}
+                                <option value="{{ office.id }}">{{ office.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <button type="submit" class="btn btn-primary w-100">添加科室</button>
+                    </form>
+                    
+                    <h6 class="text-muted mb-2">现有科室</h6>
+                    <ul class="list-group">
+                        {% for section in sections %}
+                        <li class="list-group-item">
+                            <div>
+                                <span>{{ section.name }}</span>
+                                <small class="text-muted">({{ section.office.name }})</small>
+                            </div>
+                            <a href="{{ url_for('problem_collection.problem_collection_admin.delete_section', id=section.id) }}" 
+                               class="btn btn-sm btn-danger" 
+                               onclick="return confirm('确定要删除科室 {{ section.name }} 吗？')">
+                                删除
+                            </a>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 用户管理 -->
+<div class="management-section">
+    <h2 class="section-title">用户管理</h2>
+    
+    <div class="row">
+        <!-- 添加用户 -->
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-header bg-primary text-white">
+                    <h5>添加用户</h5>
+                </div>
+                <div class="card-body">
+                    <form method="post" action="{{ url_for('user_management.add_user') }}">
+                        <div class="mb-3">
+                            <label class="form-label">用户名</label>
+                            <input type="text" class="form-control" name="username" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">密码</label>
+                            <input type="password" class="form-control" name="password" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">角色</label>
+                            <select class="form-select" name="role" id="role_select" required>
+                                <option value="admin">管理员</option>
+                                <option value="department">部门用户</option>
+                                <option value="office">支部用户</option>
+                                <option value="section">科室用户</option>
+                            </select>
+                        </div>
+                        <div class="mb-3" id="department_div" style="display: none;">
+                            <label class="form-label">所属部门</label>
+                            <select class="form-select" name="department_id">
+                                <option value="">请选择</option>
+                                {% for dept in departments %}
+                                <option value="{{ dept.id }}">{{ dept.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="mb-3" id="office_div" style="display: none;">
+                            <label class="form-label">所属支部</label>
+                            <select class="form-select" name="office_id">
+                                <option value="">请选择</option>
+                                {% for office in offices %}
+                                <option value="{{ office.id }}">{{ office.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="mb-3" id="section_div" style="display: none;">
+                            <label class="form-label">所属科室</label>
+                            <select class="form-select" name="section_id">
+                                <option value="">请选择</option>
+                                {% for section in sections %}
+                                <option value="{{ section.id }}">{{ section.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <button type="submit" class="btn btn-primary">添加用户</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 用户列表 -->
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-header bg-primary text-white">
+                    <h5>用户列表</h5>
+                </div>
+                <div class="card-body">
+                    <table class="table table-sm">
+                        <thead>
+                            <tr>
+                                <th>用户名</th>
+                                <th>角色</th>
+                                <th>所属单位</th>
+                                <th>操作</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for user in users %}
+                            <tr>
+                                <td>{{ user.username }}</td>
+                                <td>
+                                    {% if user.role == 'admin' %}管理员
+                                    {% elif user.role == 'department' %}部门用户
+                                    {% elif user.role == 'office' %}支部用户
+                                    {% elif user.role == 'section' %}科室用户
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if user.role == 'department' %}
+                                    {{ user.department.name }}
+                                    {% elif user.role == 'office' %}
+                                    {{ user.office.name }}
+                                    {% elif user.role == 'section' %}
+                                    {{ user.section.name }}
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <a href="{{ url_for('user_management.edit_user', user_id=user.id) }}" class="btn btn-xs btn-primary me-1">编辑</a>
+                                    {% if user.role != 'admin' %}
+                                    <a href="{{ url_for('user_management.delete_user', user_id=user.id) }}" class="btn btn-xs btn-danger" onclick="return confirm('确定要删除吗？')">删除</a>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+document.getElementById('role_select').addEventListener('change', function() {
+    var role = this.value;
+    document.getElementById('department_div').style.display = role === 'department' ? 'block' : 'none';
+    document.getElementById('office_div').style.display = role === 'office' ? 'block' : 'none';
+    document.getElementById('section_div').style.display = role === 'section' ? 'block' : 'none';
+});
+</script>
+
+{% endblock %}

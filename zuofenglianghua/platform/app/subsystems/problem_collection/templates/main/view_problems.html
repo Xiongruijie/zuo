@@ -1,0 +1,429 @@
+{% extends "platform/base.html" %}
+
+{% block content %}
+<style>
+    /* 表格美化样式 */
+    .problem-table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 20px;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+    
+    .problem-table th {
+        background-color: #f8f9fa;
+        border: 1px solid #dee2e6;
+        padding: 10px;
+        text-align: left;
+        font-weight: 600;
+    }
+    
+    .problem-table td {
+        border: 1px solid #dee2e6;
+        padding: 10px;
+        vertical-align: middle;
+    }
+    
+    .problem-table tr:hover {
+        background-color: #f5f5f5;
+    }
+    
+    /* 解决进展颜色区分 */
+    .status-completed {
+        background-color: #d4edda;
+        color: #155724;
+        padding: 4px 8px;
+        border-radius: 4px;
+        display: inline-block;
+    }
+    
+    .status-processing {
+        background-color: #fff3cd;
+        color: #856404;
+        padding: 4px 8px;
+        border-radius: 4px;
+        display: inline-block;
+    }
+    
+    .status-pending {
+        background-color: #f8d7da;
+        color: #721c24;
+        padding: 4px 8px;
+        border-radius: 4px;
+        display: inline-block;
+    }
+    
+    /* 按钮样式 */
+    .action-buttons a {
+        margin-right: 10px;
+        text-decoration: none;
+    }
+    
+    .action-buttons a:hover {
+        text-decoration: underline;
+    }
+</style>
+
+<h1>问题清单</h1>
+
+<!-- 关键字搜索 -->
+<div class="mb-4">
+    <div class="card">
+        <div class="card-body">
+            <h6>关键字搜索</h6>
+            <form method="get" class="row g-3">
+                <div class="col-md-6">
+                    <input type="text" class="form-control" id="search" name="search" placeholder="搜索关键字" value="{{ search_query }}">
+                </div>
+                <div class="col-md-4">
+                    <select class="form-select" id="search_field" name="search_field">
+                        <option value="all" {% if search_field == 'all' %}selected{% endif %}>所有字段</option>
+                        <option value="office" {% if search_field == 'office' %}selected{% endif %}>反馈支部</option>
+                        {% for rule in rules %}
+                        <option value="{{ rule.field_name }}" {% if search_field == rule.field_name %}selected{% endif %}>{{ rule.field_name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <button type="submit" class="btn btn-primary w-100">搜索</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- 条件筛选 -->
+<div class="mb-4">
+    <div class="card">
+        <div class="card-body">
+            <h6>条件筛选</h6>
+            <form method="get" id="filterForm" class="row g-3">
+                <!-- 年份筛选 -->
+                <div class="col-md-12">
+                    <label class="form-label">收集时间</label>
+                    <div class="d-flex flex-wrap gap-3">
+                        {% for year in all_years %}
+                        <div class="form-check">
+                            <input class="form-check-input year-filter" type="checkbox" name="year" value="{{ year }}" id="year-{{ year }}" {% if year in request.args.getlist('year') %}checked{% endif %}>
+                            <label class="form-check-label" for="year-{{ year }}">{{ year }}年</label>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+                
+                <!-- 科室筛选（仅admin和部门用户可见） -->
+                {% if current_user.role == 'admin' or current_user.role == 'department' %}
+                <div class="col-md-12">
+                    <label class="form-label">科室</label>
+                    <div class="d-flex flex-wrap gap-3">
+                        {% for section in sections %}
+                        <div class="form-check">
+                            <input class="form-check-input filter-checkbox" type="checkbox" name="section" value="{{ section.id }}" id="section-{{ section.id }}" {% if section.id|string in request.args.getlist('section') %}checked{% endif %}>
+                            <label class="form-check-label" for="section-{{ section.id }}">{{ section.name }}</label>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endif %}
+                
+                <!-- 其他筛选条件（2个条件一行） -->
+                <div class="row g-4">
+                    {% for rule in rules %}
+                    {% if rule.field_type == 'select' %}
+                    <div class="col-md-6">
+                        <label class="form-label">{{ rule.field_name }}</label>
+                        <div class="d-flex flex-wrap gap-3">
+                            {% for value in rule.allowed_values.split(',') %}
+                            <div class="form-check">
+                                <input class="form-check-input filter-checkbox" type="checkbox" name="{{ rule.field_name }}" value="{{ value.strip() }}" id="{{ rule.field_name }}-{{ loop.index }}" {% if value.strip() in request.args.getlist(rule.field_name) %}checked{% endif %}>
+                                <label class="form-check-label" for="{{ rule.field_name }}-{{ loop.index }}">{{ value.strip() }}</label>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% endif %}
+                    {% endfor %}
+                </div>
+                
+                <!-- 隐藏搜索参数 -->
+                <input type="hidden" name="search" value="{{ search_query }}">
+                <input type="hidden" name="search_field" value="{{ search_field }}">
+                
+                <div class="col-md-12 mt-3">
+                    <button type="submit" class="btn btn-primary me-2">筛选</button>
+                    <a href="{{ url_for('problem_collection.view_problems') }}" class="btn btn-secondary">重置筛选</a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- 批量操作按钮 -->
+{% if has_edit_permission %}
+<div class="mb-3">
+    <button type="button" class="btn btn-danger" id="batchDeleteBtn" disabled>批量删除</button>
+</div>
+{% endif %}
+
+<!-- 问题表格 -->
+<table class="problem-table">
+    <tr>
+        {% if has_edit_permission %}
+        <th><input type="checkbox" id="selectAll"></th>
+        {% endif %}
+        <th>序号</th>
+        <th>反馈支部</th>
+        {% for rule in rules %}
+        {% if rule.is_display_in_list %}
+        <th>{{ rule.field_name }}</th>
+        {% endif %}
+        {% endfor %}
+        {% if has_edit_permission %}
+        <th>操作</th>
+        {% endif %}
+    </tr>
+    {% for problem in problems %}
+    <tr class="problem-row" data-problem-id="{{ problem.id }}">
+        {% if has_edit_permission %}
+        <td><input type="checkbox" class="problem-checkbox" value="{{ problem.id }}"></td>
+        {% endif %}
+        <td>{{ (pagination.current_page - 1) * 25 + loop.index }}</td>
+        <td>{{ problem.office.name if problem.office else '无' }}</td>
+        {% for rule in rules %}
+        {% if rule.is_display_in_list %}
+        <td>
+            {% if rule.field_name == '解决进展' %}
+                        {% set status = problem.fields.get(rule.field_name, '') %}
+                        {% if status == '已解决' %}
+                            <span class="status-completed">{{ status }}</span>
+                        {% elif status == '处理中' %}
+                            <span class="status-processing">{{ status }}</span>
+                        {% elif status == '待解决' %}
+                            <span class="status-pending">{{ status }}</span>
+                        {% else %}
+                            {{ status }}
+                        {% endif %}
+                    {% elif rule.field_name == '收集日期' %}
+                        {% set date_value = problem.fields.get(rule.field_name, '') %}
+                        {% if date_value %}
+                            {{ date_value.split(' ')[0] }}
+                        {% else %}
+                            {{ date_value }}
+                        {% endif %}
+                    {% else %}
+                        {{ problem.fields.get(rule.field_name, '') }}
+                    {% endif %}
+        </td>
+        {% endif %}
+        {% endfor %}
+        {% if has_edit_permission %}
+        <td class="action-buttons">
+            <a href="{{ url_for('problem_collection.edit_problem', problem_id=problem.id) }}">编辑</a>
+        </td>
+        {% endif %}
+    </tr>
+    {% endfor %}
+</table>
+
+{% if problems|length == 0 %}
+<p class="text-center text-muted">暂无数据</p>
+{% endif %}
+
+<!-- 分页导航 -->
+{% if pagination.total_pages > 1 %}
+<nav class="mt-4">
+    <ul class="pagination justify-content-center">
+        {% if pagination.has_prev %}
+        <li class="page-item">
+            <a class="page-link" href="?page={{ pagination.prev_page }}{% if search_query %}&search={{ search_query }}&search_field={{ search_field }}{% endif %}">上一页</a>
+        </li>
+        {% else %}
+        <li class="page-item disabled">
+            <a class="page-link">上一页</a>
+        </li>
+        {% endif %}
+        
+        {% for page_num in range(1, pagination.total_pages + 1) %}
+        {% if page_num == pagination.current_page %}
+        <li class="page-item active">
+            <a class="page-link">{{ page_num }}</a>
+        </li>
+        {% else %}
+        <li class="page-item">
+            <a class="page-link" href="?page={{ page_num }}{% if search_query %}&search={{ search_query }}&search_field={{ search_field }}{% endif %}">{{ page_num }}</a>
+        </li>
+        {% endif %}
+        {% endfor %}
+        
+        {% if pagination.has_next %}
+        <li class="page-item">
+            <a class="page-link" href="?page={{ pagination.next_page }}{% if search_query %}&search={{ search_query }}&search_field={{ search_field }}{% endif %}">下一页</a>
+        </li>
+        {% else %}
+        <li class="page-item disabled">
+            <a class="page-link">下一页</a>
+        </li>
+        {% endif %}
+    </ul>
+</nav>
+{% endif %}
+
+<p class="text-center text-muted mt-2">共 {{ pagination.total_items }} 条数据，第 {{ pagination.current_page }}/{{ pagination.total_pages }} 页</p>
+
+<!-- 问题详情浮窗 -->
+<div class="modal fade" id="problemDetailModal" tabindex="-1" aria-labelledby="problemDetailModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="problemDetailModalLabel">问题详情</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" id="problemDetailContent">
+                <!-- 问题详情内容将通过JavaScript动态填充 -->
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">关闭</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+
+<script>
+// 勾选框立即触发搜索
+document.addEventListener('DOMContentLoaded', function() {
+    const checkboxes = document.querySelectorAll('.filter-checkbox, .year-filter');
+    
+    checkboxes.forEach(checkbox => {
+        checkbox.addEventListener('change', function() {
+            document.getElementById('filterForm').submit();
+        });
+    });
+    
+    // 鼠标悬停显示详情
+    const problemRows = document.querySelectorAll('.problem-row');
+    let detailTimer;
+    
+    problemRows.forEach(row => {
+        row.addEventListener('mouseenter', function(e) {
+            // 如果鼠标在按钮上，不触发详情显示
+            if (e.target.classList.contains('btn') || e.target.closest('.btn') || e.target.classList.contains('problem-checkbox')) {
+                return;
+            }
+            
+            const problemId = this.getAttribute('data-problem-id');
+            
+            // 构建详情内容
+            const problemData = {
+                id: problemId,
+                office: this.cells[{{ 2 if has_edit_permission else 1 }}].textContent,
+                fields: []
+            };
+            
+            // 收集所有字段信息
+            {% for rule in rules %}
+            problemData.fields.push({
+                name: '{{ rule.field_name }}',
+                value: this.cells[{{ loop.index + (2 if has_edit_permission else 1) if loop.index0 == 0 else loop.index0 + (2 if has_edit_permission else 1) }}].textContent
+            });
+            {% endfor %}
+            
+            // 延迟显示详情模态框
+            detailTimer = setTimeout(() => {
+                showProblemDetail(problemData);
+            }, 500);
+        });
+        
+        row.addEventListener('mouseleave', function() {
+            // 清除定时器
+            if (detailTimer) {
+                clearTimeout(detailTimer);
+                detailTimer = null;
+            }
+            
+            // 关闭模态框
+            const modal = bootstrap.Modal.getInstance(document.getElementById('problemDetailModal'));
+            if (modal) {
+                modal.hide();
+            }
+        });
+    });
+    
+    // 批量删除功能
+    {% if has_edit_permission %}
+    const selectAllCheckbox = document.getElementById('selectAll');
+    const problemCheckboxes = document.querySelectorAll('.problem-checkbox');
+    const batchDeleteBtn = document.getElementById('batchDeleteBtn');
+    
+    // 更新批量删除按钮状态
+    function updateBatchDeleteButton() {
+        const checkedCount = document.querySelectorAll('.problem-checkbox:checked').length;
+        batchDeleteBtn.disabled = checkedCount === 0;
+    }
+    
+    // 全选/取消全选
+    selectAllCheckbox.addEventListener('change', function() {
+        problemCheckboxes.forEach(checkbox => {
+            checkbox.checked = selectAllCheckbox.checked;
+        });
+        updateBatchDeleteButton();
+    });
+    
+    // 单个复选框变化
+    problemCheckboxes.forEach(checkbox => {
+        checkbox.addEventListener('change', function() {
+            // 更新全选框状态
+            const allChecked = Array.from(problemCheckboxes).every(cb => cb.checked);
+            selectAllCheckbox.checked = allChecked;
+            updateBatchDeleteButton();
+        });
+    });
+    
+    // 批量删除按钮点击事件
+    batchDeleteBtn.addEventListener('click', function() {
+        const checkedIds = Array.from(document.querySelectorAll('.problem-checkbox:checked'))
+            .map(cb => cb.value);
+        
+        if (checkedIds.length > 0 && confirm(`确定要删除选中的 ${checkedIds.length} 条问题吗？`)) {
+            // 创建表单提交
+            const form = document.createElement('form');
+            form.method = 'POST';
+            form.action = '{{ url_for('problem_collection.batch_delete_problems') }}';
+            
+            checkedIds.forEach(id => {
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = 'problem_ids';
+                input.value = id;
+                form.appendChild(input);
+            });
+            
+            document.body.appendChild(form);
+            form.submit();
+        }
+    });
+    {% endif %}
+});
+
+function showProblemDetail(problem) {
+    const modalBody = document.getElementById('problemDetailContent');
+    let content = '<div class="table-responsive"><table class="table table-sm">';
+    
+    // 基本信息
+    content += '<tr><th>问题编号</th><td>' + problem.id + '</td></tr>';
+    content += '<tr><th>反馈支部</th><td>' + problem.office + '</td></tr>';
+    
+    // 字段信息
+    problem.fields.forEach(field => {
+        content += '<tr><th>' + field.name + '</th><td>' + field.value + '</td></tr>';
+    });
+    
+    content += '</table></div>';
+    modalBody.innerHTML = content;
+    
+    // 显示模态框
+    const modal = new bootstrap.Modal(document.getElementById('problemDetailModal'));
+    modal.show();
+}</script>
+{% endblock %}

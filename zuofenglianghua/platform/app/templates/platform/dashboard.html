@@ -1,0 +1,113 @@
+﻿{% extends "platform/base.html" %}
+
+{% block content %}
+<h1>{{ config.PLATFORM_NAME }}</h1>
+
+<div class="row mt-4">
+  <div class="col-md-8">
+    <div class="card">
+      <div class="card-header">
+        <h5>平台概况</h5>
+      </div>
+      <div class="card-body">
+        <p>欢迎使用{{ config.PLATFORM_NAME }}。</p>
+        <p>当前系统包含以下子系统：</p>
+        <ul>
+          <li><strong>办实事问题收集系统</strong> - 已上线，用于收集和管理各类问题</li>
+          <li><strong>{{ config.STYLE_QUANT_SYSTEM_NAME }}</strong> - 已接入，可从平台直接跳转</li>
+          <li><strong>月报系统</strong> - 开发中，用于月度工作汇报和统计</li>
+          <li><strong>员工信息管理</strong> - 开发中，用于员工信息管理</li>
+          <li><strong>谈心谈话及纪法教育</strong> - 开发中，用于谈心谈话记录和纪法教育管理</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-4">
+    <div class="card">
+      <div class="card-header">
+        <h5>系统信息</h5>
+      </div>
+      <div class="card-body">
+        <p><strong>平台版本：</strong>{{ config.PLATFORM_VERSION }}</p>
+        <p><strong>当前用户：</strong>{{ current_user.username }}</p>
+        <p>
+          <strong>用户角色：</strong>
+          {% if current_user.role == 'admin' %}
+          管理员
+          {% elif current_user.role == 'department' %}
+          部门用户
+          {% elif current_user.role == 'office' %}
+          支部用户
+          {% elif current_user.role == 'section' %}
+          科室用户
+          {% endif %}
+        </p>
+        <p>
+          <strong>所属单位：</strong>
+          {% if current_user.role == 'department' %}
+          {{ current_user.department.name }}
+          {% elif current_user.role == 'office' %}
+          {{ current_user.office.name }}
+          {% elif current_user.role == 'section' %}
+          {{ current_user.section.name }}
+          {% endif %}
+        </p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row mt-4">
+  <div class="col-md-12">
+    <div class="card">
+      <div class="card-header">
+        <h5>快速入口</h5>
+      </div>
+      <div class="card-body">
+        <div class="row row-cols-1 row-cols-md-2 row-cols-lg-4 g-4">
+          <div class="col">
+            <div class="card h-100">
+              <div class="card-body text-center">
+                <h5 class="card-title">办实事问题收集系统</h5>
+                <p class="card-text">收集和管理各类问题</p>
+                <a href="{{ url_for('problem_collection.index') }}" class="btn btn-primary">进入系统</a>
+              </div>
+            </div>
+          </div>
+
+          <div class="col">
+            <div class="card h-100">
+              <div class="card-body text-center">
+                <h5 class="card-title">{{ config.STYLE_QUANT_SYSTEM_NAME }}</h5>
+                <p class="card-text">作风考评与量化管理系统</p>
+                <a href="{{ url_for('platform.open_style_quant') }}" class="btn btn-success" target="_blank" rel="noopener">进入系统</a>
+              </div>
+            </div>
+          </div>
+
+          <div class="col">
+            <div class="card h-100">
+              <div class="card-body text-center">
+                <h5 class="card-title">月报系统</h5>
+                <p class="card-text">月度工作汇报和统计</p>
+                <a href="#" class="btn btn-secondary disabled">开发中...</a>
+              </div>
+            </div>
+          </div>
+
+          <div class="col">
+            <div class="card h-100">
+              <div class="card-body text-center">
+                <h5 class="card-title">员工信息管理</h5>
+                <p class="card-text">员工信息管理系统</p>
+                <a href="#" class="btn btn-secondary disabled">开发中...</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

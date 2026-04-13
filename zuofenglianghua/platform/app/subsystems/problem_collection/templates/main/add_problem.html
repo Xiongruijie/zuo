@@ -1,0 +1,83 @@
+{% extends "platform/base.html" %}
+{% block content %}
+<h1>录入问题</h1>
+<div class="row mt-4">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header">
+                <h5>问题信息</h5>
+            </div>
+            <div class="card-body">
+                <form method="post" onsubmit="return validateForm()">
+                    
+                    <div class="mb-3">
+                        <label class="form-label">反馈科室 *</label>
+                        <select class="form-select" name="section" id="sectionSelect" required>
+                            {% if current_user.role == 'department' or current_user.role == 'office' or current_user.role == 'admin' %}
+                            <option value="">请选择</option>
+                            {% endif %}
+                            {% if current_user.role == 'department' %}
+                                {% for office in current_user.department.offices %}
+                                <optgroup label="{{ office.name }}">
+                                    {% for section in office.sections %}
+                                    <option value="{{ section.id }}">{{ section.name }}</option>
+                                    {% endfor %}
+                                </optgroup>
+                                {% endfor %}
+                            {% elif current_user.role == 'office' %}
+                                {% for section in current_user.office.sections %}
+                                <option value="{{ section.id }}">{{ section.name }}</option>
+                                {% endfor %}
+                            {% elif current_user.role == 'section' %}
+                                <option value="{{ current_user.section_id }}" selected>{{ current_user.section.name }}</option>
+                            {% elif current_user.role == 'admin' %}
+                                {% for office in offices %}
+                                <optgroup label="{{ office.name }}">
+                                    {% for section in office.sections %}
+                                    <option value="{{ section.id }}">{{ section.name }}</option>
+                                    {% endfor %}
+                                </optgroup>
+                                {% endfor %}
+                            {% endif %}
+                        </select>
+                    </div>
+                    
+                    {% for rule in rules %}
+                    <div class="mb-3">
+                        <label class="form-label">{{ rule.field_name }}{% if rule.is_required %} *{% endif %}</label>
+                        {% if rule.field_type == 'select' %}
+                        <select class="form-select" name="{{ rule.field_name }}" {% if rule.is_required %}required{% endif %}>
+                            <option value="">请选择</option>
+                            {% for value in rule.allowed_values.split(',') %}
+                            <option value="{{ value.strip() }}">{{ value.strip() }}</option>
+                            {% endfor %}
+                        </select>
+                        {% elif rule.field_type == 'date' %}
+                        <input type="date" class="form-control" name="{{ rule.field_name }}" {% if rule.is_required %}required{% endif %}>
+                        {% elif rule.field_type == 'textarea' %}
+                        <textarea class="form-control" name="{{ rule.field_name }}" rows="4" {% if rule.is_required %}required{% endif %}></textarea>
+                        {% else %}
+                        <input type="text" class="form-control" name="{{ rule.field_name }}" {% if rule.is_required %}required{% endif %}>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                    
+                    <button type="submit" class="btn btn-primary">提交</button>
+                    <a href="{{ url_for('problem_collection.view_problems') }}" class="btn btn-secondary ms-2">取消</a>
+                </form>
+                
+                <script>
+                function validateForm() {
+                    var sectionSelect = document.getElementById('sectionSelect');
+                    if (sectionSelect.value === '') {
+                        alert('请选择反馈科室');
+                        return false;
+                    }
+                    return true;
+                }
+                </script>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

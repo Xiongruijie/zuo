@@ -1,0 +1,48 @@
+{% extends "platform/base.html" %}
+{% block content %}
+<h1>编辑录入规则</h1>
+<div class="row mt-4">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">
+                <h5>规则信息</h5>
+            </div>
+            <div class="card-body">
+                <form method="post">
+                    <div class="mb-3">
+                        <label class="form-label">字段名称</label>
+                        <input type="text" class="form-control" name="field_name" value="{{ rule.field_name }}" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">字段类型</label>
+                        <select class="form-select" name="field_type">
+                            <option value="text" {% if rule.field_type == 'text' %}selected{% endif %}>文本</option>
+                            <option value="select" {% if rule.field_type == 'select' %}selected{% endif %}>下拉选择</option>
+                            <option value="date" {% if rule.field_type == 'date' %}selected{% endif %}>日期</option>
+                            <option value="textarea" {% if rule.field_type == 'textarea' %}selected{% endif %}>文本域</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">下拉选项（用逗号分隔）</label>
+                        <input type="text" class="form-control" name="allowed_values" value="{{ rule.allowed_values }}">
+                    </div>
+                    <div class="mb-3">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="is_required" id="is_required" {% if rule.is_required %}checked{% endif %}>
+                            <label class="form-check-label" for="is_required">必填字段</label>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="is_display_in_list" id="is_display_in_list" {% if rule.is_display_in_list %}checked{% endif %}>
+                            <label class="form-check-label" for="is_display_in_list">在统计清单中显示</label>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-primary">保存</button>
+                    <a href="{{ url_for('problem_collection.problem_collection_admin.admin_dashboard') }}" class="btn btn-secondary ms-2">取消</a>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,24 @@
+
+{% extends "base.html" %}
+{% block content %}
+<h1>导入问题</h1>
+<div class="card">
+    <div class="card-body">
+        <form method="post" enctype="multipart/form-data">
+            <div class="mb-3">
+                <label for="file" class="form-label">选择Excel文件</label>
+                <input type="file" class="form-control" id="file" name="file" accept=".xlsx" required>
+                <div class="form-text">请确保Excel文件包含以下列：反馈支部、反馈科室、反馈人、问题类型、问题来源、收集日期、问题描述、解决方案、责任人、解决进展</div>
+            </div>
+            <button type="submit" class="btn btn-primary">导入</button>
+            <a href="{{ url_for('main.view_problems') }}" class="btn btn-secondary ms-2">取消</a>
+        </form>
+    </div>
+</div>
+{% if message %}
+<div class="alert alert-info mt-3">{{ message }}</div>
+{% endif %}
+{% if error %}
+<div class="alert alert-danger mt-3">{{ error }}</div>
+{% endif %}
+{% endblock %}

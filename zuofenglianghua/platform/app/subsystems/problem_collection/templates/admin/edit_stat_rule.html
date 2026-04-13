@@ -1,0 +1,52 @@
+{% extends "platform/base.html" %}
+{% block content %}
+<h1>编辑统计规则</h1>
+<div class="row mt-4">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">
+                <h5>统计规则信息</h5>
+            </div>
+            <div class="card-body">
+                <form method="post">
+                    <div class="mb-3">
+                        <label class="form-label">统计名称</label>
+                        <input type="text" class="form-control" name="name" value="{{ stat_rule.name }}" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">字段</label>
+                        <select class="form-select" name="field_name" required>
+                            {% for rule in rules %}
+                            <option value="{{ rule.field_name }}" {% if stat_rule.field_name == rule.field_name %}selected{% endif %}>{{ rule.field_name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">图表类型</label>
+                        <select class="form-select" name="chart_type">
+                            <option value="bar" {% if stat_rule.chart_type == 'bar' %}selected{% endif %}>柱状图</option>
+                            <option value="pie" {% if stat_rule.chart_type == 'pie' %}selected{% endif %}>饼图</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">适用用户</label>
+                        <select class="form-select" name="user_type">
+                            <option value="all" {% if stat_rule.user_type == 'all' %}selected{% endif %}>所有用户</option>
+                            <option value="department" {% if stat_rule.user_type == 'department' %}selected{% endif %}>部门用户</option>
+                            <option value="office" {% if stat_rule.user_type == 'office' %}selected{% endif %}>支部用户</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="is_active" id="is_active" {% if stat_rule.is_active %}checked{% endif %}>
+                            <label class="form-check-label" for="is_active">启用</label>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-primary">保存</button>
+                    <a href="{{ url_for('problem_collection.problem_collection_admin.admin_dashboard') }}" class="btn btn-secondary ms-2">取消</a>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
