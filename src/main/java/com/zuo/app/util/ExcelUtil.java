@@ -73,6 +73,54 @@ public final class ExcelUtil {
     private static final String[] RULE_SCORE_HINT_HEADER_HINTS = new String[] {
             "\u91cf\u5316\u503c", "\u5206\u503c", "\u5efa\u8bae\u5206", "\u6307\u6807\u503c", "score", "point"
     };
+    private static final String[] RULE_STYLE_SUMMARY_HEADER_HINTS = new String[] {
+            "\u4f5c\u98ce\u603b\u7ed3\u5b9e\u4f8b", "\u4f5c\u98ce\u603b\u7ed3", "\u603b\u7ed3\u5b9e\u4f8b", "\u603b\u7ed3", "style", "summary", "example"
+    };
+    private static final String[] RULE_STYLE_SUMMARY_1_HEADER_HINTS = new String[] {
+            "\u4f5c\u98ce\u603b\u7ed3\u5b9e\u4f8b1", "\u603b\u7ed3\u5b9e\u4f8b1", "\u793a\u4f8b1", "stylesummaryexample1", "summaryexample1", "example1"
+    };
+    private static final String[] RULE_STYLE_SUMMARY_2_HEADER_HINTS = new String[] {
+            "\u4f5c\u98ce\u603b\u7ed3\u5b9e\u4f8b2", "\u603b\u7ed3\u5b9e\u4f8b2", "\u793a\u4f8b2", "stylesummaryexample2", "summaryexample2", "example2"
+    };
+    private static final String[] RULE_STYLE_SUMMARY_3_HEADER_HINTS = new String[] {
+            "\u4f5c\u98ce\u603b\u7ed3\u5b9e\u4f8b3", "\u603b\u7ed3\u5b9e\u4f8b3", "\u793a\u4f8b3", "stylesummaryexample3", "summaryexample3", "example3"
+    };
+    private static final String[] RULE_STYLE_SUMMARY_4_HEADER_HINTS = new String[] {
+            "\u4f5c\u98ce\u603b\u7ed3\u5b9e\u4f8b4", "\u603b\u7ed3\u5b9e\u4f8b4", "\u793a\u4f8b4", "stylesummaryexample4", "summaryexample4", "example4"
+    };
+    private static final String[] EVENT_DESCRIPTION_HEADER_HINTS = new String[] {
+            "\u63cf\u8ff0", "\u4e8b\u4ef6\u63cf\u8ff0", "description", "desc"
+    };
+    private static final String[] EVENT_SCORE_HEADER_HINTS = new String[] {
+            "\u91cf\u5316\u503c", "\u5206\u503c", "\u5f97\u5206", "score", "scoredelta", "delta"
+    };
+    private static final String[] EVENT_OWNER_USERNAME_HEADER_HINTS = new String[] {
+            "\u8d23\u4efb\u4eba\u8d26\u53f7", "\u8d26\u53f7", "\u7528\u6237\u540d", "ownerusername", "owner", "username", "account"
+    };
+    private static final String[] EVENT_OWNER_NAME_HEADER_HINTS = new String[] {
+            "\u8d23\u4efb\u4eba\u59d3\u540d", "\u8d23\u4efb\u4eba", "\u59d3\u540d", "ownername", "displayname", "name"
+    };
+    private static final String[] EVENT_DATE_HEADER_HINTS = new String[] {
+            "\u65e5\u671f", "\u4e8b\u4ef6\u65e5\u671f", "date", "occurredat", "occurred_at"
+    };
+    private static final String[] EVENT_NATURE_HEADER_HINTS = new String[] {
+            "\u4e8b\u4ef6\u6027\u8d28", "\u6027\u8d28", "eventnature", "nature"
+    };
+    private static final String[] EVENT_MAJOR_HEADER_HINTS = new String[] {
+            "\u5e8f\u53f71", "\u5927\u7c7b\u76ee", "\u5927\u7c7b", "\u4e00\u7ea7\u7c7b\u76ee", "majorcategory", "major", "l1", "level1"
+    };
+    private static final String[] EVENT_MINOR_HEADER_HINTS = new String[] {
+            "\u5e8f\u53f72", "\u5c0f\u7c7b\u76ee", "\u5c0f\u7c7b", "\u4e8c\u7ea7\u7c7b\u76ee", "minorcategory", "minor", "l2", "level2"
+    };
+    private static final String[] EVENT_LEVEL3_HEADER_HINTS = new String[] {
+            "\u4e09\u7ea7\u7c7b\u76ee", "\u4e09\u7c7b", "l3", "level3", "categorylevel3"
+    };
+    private static final String[] EVENT_CATEGORY_HEADER_HINTS = new String[] {
+            "\u5206\u7c7b", "\u7c7b\u76ee", "\u4e8b\u4ef6\u5206\u7c7b", "category", "categoryname"
+    };
+    private static final String[] EVENT_STYLE_SUMMARY_HEADER_HINTS = new String[] {
+            "\u4f5c\u98ce\u603b\u7ed3\u5b9e\u4f8b", "\u4f5c\u98ce\u603b\u7ed3", "stylesummaryexample", "summaryexample", "style", "summary"
+    };
 
     private ExcelUtil() {
     }
@@ -95,19 +143,31 @@ public final class ExcelUtil {
         public final String sceneText;
         public final String indicatorText;
         public final String scoreHint;
+        public final String styleSummaryExample1;
+        public final String styleSummaryExample2;
+        public final String styleSummaryExample3;
+        public final String styleSummaryExample4;
 
         public EventRuleTemplateRow(
                 String majorCategory,
                 String minorCategory,
                 String sceneText,
                 String indicatorText,
-                String scoreHint
+                String scoreHint,
+                String styleSummaryExample1,
+                String styleSummaryExample2,
+                String styleSummaryExample3,
+                String styleSummaryExample4
         ) {
             this.majorCategory = majorCategory;
             this.minorCategory = minorCategory;
             this.sceneText = sceneText;
             this.indicatorText = indicatorText;
             this.scoreHint = scoreHint;
+            this.styleSummaryExample1 = styleSummaryExample1;
+            this.styleSummaryExample2 = styleSummaryExample2;
+            this.styleSummaryExample3 = styleSummaryExample3;
+            this.styleSummaryExample4 = styleSummaryExample4;
         }
     }
 
@@ -118,28 +178,37 @@ public final class ExcelUtil {
             header.createCell(0).setCellValue("\u63cf\u8ff0");
             header.createCell(1).setCellValue("\u91cf\u5316\u503c");
             header.createCell(2).setCellValue("\u8d23\u4efb\u4eba\u8d26\u53f7");
-            header.createCell(3).setCellValue("\u65e5\u671f(yyyy-MM-dd \u6216 yyyy/MM/dd)");
-            header.createCell(4).setCellValue("\u4e8b\u4ef6\u6027\u8d28(\u6b63\u9762\u95ee\u9898/\u82d7\u5934\u95ee\u9898)");
-            header.createCell(5).setCellValue("\u5e8f\u53f71\uff08\u5927\u7c7b\u76ee\uff09");
-            header.createCell(6).setCellValue("\u5e8f\u53f72\uff08\u5c0f\u7c7b\u76ee\uff09");
+            header.createCell(3).setCellValue("\u8d23\u4efb\u4eba\u59d3\u540d(\u53ef\u9009)");
+            header.createCell(4).setCellValue("\u65e5\u671f(yyyy-MM-dd \u6216 yyyy/MM/dd)");
+            header.createCell(5).setCellValue("\u4e8b\u4ef6\u6027\u8d28(\u6b63\u9762\u95ee\u9898/\u82d7\u5934\u95ee\u9898)");
+            header.createCell(6).setCellValue("\u5e8f\u53f71\uff08\u5927\u7c7b\u76ee\uff09");
+            header.createCell(7).setCellValue("\u5e8f\u53f72\uff08\u5c0f\u7c7b\u76ee\uff09");
+            header.createCell(8).setCellValue("\u5206\u7c7b\u540d\u79f0(\u53ef\u9009)");
+            header.createCell(9).setCellValue("\u4f5c\u98ce\u603b\u7ed3\u5b9e\u4f8b");
 
             Row sample1 = sheet.createRow(1);
             sample1.createCell(0).setCellValue("\u4e3b\u52a8\u53d1\u73b0\u5e76\u5904\u7f6e\u98ce\u9669");
             sample1.createCell(1).setCellValue("5");
             sample1.createCell(2).setCellValue("staff");
-            sample1.createCell(3).setCellValue("2026-02-13");
-            sample1.createCell(4).setCellValue("\u6b63\u9762\u95ee\u9898");
-            sample1.createCell(5).setCellValue("1");
+            sample1.createCell(3).setCellValue("\u793a\u4f8b\u7528\u6237");
+            sample1.createCell(4).setCellValue("2026-02-13");
+            sample1.createCell(5).setCellValue("\u6b63\u9762\u95ee\u9898");
             sample1.createCell(6).setCellValue("1");
+            sample1.createCell(7).setCellValue("1");
+            sample1.createCell(8).setCellValue("");
+            sample1.createCell(9).setCellValue("\u4e3b\u52a8\u6392\u67e5\u98ce\u9669\u5e76\u5b8c\u6210\u95ed\u73af");
 
             Row sample2 = sheet.createRow(2);
             sample2.createCell(0).setCellValue("\u5904\u7f6e\u54cd\u5e94\u4e0d\u53ca\u65f6");
             sample2.createCell(1).setCellValue("-8");
             sample2.createCell(2).setCellValue("staff2");
-            sample2.createCell(3).setCellValue("2026/02/17");
-            sample2.createCell(4).setCellValue("\u82d7\u5934\u95ee\u9898");
-            sample2.createCell(5).setCellValue("2");
+            sample2.createCell(3).setCellValue("\u793a\u4f8b\u7528\u62372");
+            sample2.createCell(4).setCellValue("2026/02/17");
+            sample2.createCell(5).setCellValue("\u82d7\u5934\u95ee\u9898");
             sample2.createCell(6).setCellValue("2");
+            sample2.createCell(7).setCellValue("2");
+            sample2.createCell(8).setCellValue("");
+            sample2.createCell(9).setCellValue("\u53d1\u73b0\u5904\u7f6e\u8d1f\u8d23\u4e0d\u5230\u4f4d\u7684\u5178\u578b\u6848\u4f8b");
 
             wb.write(out);
             return out.toByteArray();
@@ -284,44 +353,30 @@ public final class ExcelUtil {
     private static List<EventImportRow> readEventsFromCsv(byte[] bytes) {
         List<String[]> csvRows = readCsvRows(bytes);
         List<EventImportRow> rows = new ArrayList<>();
-        boolean headerSkipped = false;
+        EventColumnMapping mapping = null;
+        int dataStartIndex = 0;
         for (int i = 0; i < csvRows.size(); i++) {
+            String[] parts = csvRows.get(i);
+            if (isCsvRowBlank(parts)) {
+                continue;
+            }
+            mapping = detectEventColumnMapping(parts);
+            dataStartIndex = mapping.legacy ? i + 1 : i + 1;
+            break;
+        }
+        if (mapping == null) {
+            return rows;
+        }
+        for (int i = dataStartIndex; i < csvRows.size(); i++) {
             int lineNo = i + 1;
             String[] parts = csvRows.get(i);
             if (isCsvRowBlank(parts)) {
                 continue;
             }
-            if (!headerSkipped) {
-                headerSkipped = true;
-                continue;
+            EventImportRow row = parseEventRowFromColumns(parts, lineNo, mapping);
+            if (row != null) {
+                rows.add(row);
             }
-            if (parts.length < 4) {
-                throw new AppException(400, "CSV row " + lineNo + " has fewer than 4 columns");
-            }
-            EventImportRow row = new EventImportRow();
-            row.description = readCsvCol(parts, 0).trim();
-            row.scoreDelta = parseDouble(readCsvCol(parts, 1), 0);
-            row.ownerUsername = readCsvCol(parts, 2).trim();
-            row.occurredAt = parseDateText(readCsvCol(parts, 3).trim(), lineNo);
-            String c4 = readCsvCol(parts, 4).trim();
-            String c5 = readCsvCol(parts, 5).trim();
-            String c6 = readCsvCol(parts, 6).trim();
-            String c7 = readCsvCol(parts, 7).trim();
-            if (parts.length >= 7 && looksLikeEventNature(c4)) {
-                row.eventNature = c4;
-                row.majorCategory = c5;
-                row.minorCategory = c6;
-                row.categoryName = c7;
-            } else if (parts.length >= 7) {
-                row.categoryLevel1 = c4;
-                row.categoryLevel2 = c5;
-                row.categoryLevel3 = c6;
-                row.categoryName = c7;
-            } else {
-                row.categoryName = c4;
-                row.eventType = c5;
-            }
-            rows.add(row);
         }
         return rows;
     }
@@ -397,43 +452,36 @@ public final class ExcelUtil {
             Sheet sheet = wb.getSheetAt(0);
             List<EventImportRow> rows = new ArrayList<>();
             Iterator<Row> it = sheet.rowIterator();
-            if (it.hasNext()) {
-                it.next();
-            }
-
+            EventColumnMapping mapping = null;
+            int headerRowNo = -1;
             while (it.hasNext()) {
                 Row row = it.next();
-                if (isRowEmpty(row, 8)) {
+                String[] values = toRowValues(row, 20);
+                if (isCsvRowBlank(values)) {
+                    continue;
+                }
+                mapping = detectEventColumnMapping(values);
+                headerRowNo = row.getRowNum();
+                break;
+            }
+            if (mapping == null) {
+                return rows;
+            }
+            it = sheet.rowIterator();
+            while (it.hasNext()) {
+                Row row = it.next();
+                if (row.getRowNum() <= headerRowNo) {
+                    continue;
+                }
+                String[] values = toRowValues(row, 20);
+                if (isCsvRowBlank(values)) {
                     continue;
                 }
                 int rowNo = row.getRowNum() + 1;
-                EventImportRow item = new EventImportRow();
-                item.description = text(row.getCell(0));
-                item.scoreDelta = parseDouble(text(row.getCell(1)), 0);
-                item.ownerUsername = text(row.getCell(2));
-                item.occurredAt = readDate(row.getCell(3), rowNo);
-                String c4 = text(row.getCell(4));
-                String c5 = text(row.getCell(5));
-                String c6 = text(row.getCell(6));
-                String c7 = text(row.getCell(7));
-                if (looksLikeEventNature(c4)) {
-                    item.eventNature = c4;
-                    item.majorCategory = c5;
-                    item.minorCategory = c6;
-                    item.categoryName = c7;
-                } else {
-                    item.categoryLevel1 = c4;
-                    item.categoryLevel2 = c5;
-                    item.categoryLevel3 = c6;
-                    item.categoryName = c7;
-                    if (!StringUtils.hasText(item.categoryLevel1)
-                            && !StringUtils.hasText(item.categoryLevel2)
-                            && !StringUtils.hasText(item.categoryLevel3)) {
-                        item.categoryName = c4;
-                        item.eventType = c5;
-                    }
+                EventImportRow item = parseEventRowFromColumns(values, rowNo, mapping);
+                if (item != null) {
+                    rows.add(item);
                 }
-                rows.add(item);
             }
             return rows;
         } catch (AppException e) {
@@ -593,8 +641,20 @@ public final class ExcelUtil {
             String scene = normalizeRuleValue(readCsvCol(row, mapping.sceneCol));
             String indicator = normalizeRuleValue(readCsvCol(row, mapping.indicatorCol));
             String scoreHint = normalizeRuleValue(readCsvCol(row, mapping.scoreHintCol));
+            String styleSummaryExample1 = normalizeRuleValue(readCsvCol(row, mapping.styleSummaryCol1));
+            String styleSummaryExample2 = normalizeRuleValue(readCsvCol(row, mapping.styleSummaryCol2));
+            String styleSummaryExample3 = normalizeRuleValue(readCsvCol(row, mapping.styleSummaryCol3));
+            String styleSummaryExample4 = normalizeRuleValue(readCsvCol(row, mapping.styleSummaryCol4));
 
-            if (major == null && minor == null && scene == null && indicator == null && scoreHint == null) {
+            if (major == null
+                    && minor == null
+                    && scene == null
+                    && indicator == null
+                    && scoreHint == null
+                    && styleSummaryExample1 == null
+                    && styleSummaryExample2 == null
+                    && styleSummaryExample3 == null
+                    && styleSummaryExample4 == null) {
                 continue;
             }
 
@@ -607,24 +667,64 @@ public final class ExcelUtil {
             if (!StringUtils.hasText(currentMajor) || !StringUtils.hasText(currentMinor)) {
                 continue;
             }
-            if (!StringUtils.hasText(scene) && !StringUtils.hasText(indicator) && !StringUtils.hasText(scoreHint)) {
+            if (!StringUtils.hasText(scene)
+                    && !StringUtils.hasText(indicator)
+                    && !StringUtils.hasText(scoreHint)
+                    && !StringUtils.hasText(styleSummaryExample1)
+                    && !StringUtils.hasText(styleSummaryExample2)
+                    && !StringUtils.hasText(styleSummaryExample3)
+                    && !StringUtils.hasText(styleSummaryExample4)) {
                 continue;
             }
-            if (looksLikeRuleHeaderRow(major, minor, scene, indicator, scoreHint)) {
+            if (looksLikeRuleHeaderRow(
+                    major,
+                    minor,
+                    scene,
+                    indicator,
+                    scoreHint,
+                    styleSummaryExample1,
+                    styleSummaryExample2,
+                    styleSummaryExample3,
+                    styleSummaryExample4
+            )) {
                 continue;
             }
 
-            result.add(new EventRuleTemplateRow(currentMajor, currentMinor, scene, indicator, scoreHint));
+            result.add(new EventRuleTemplateRow(
+                    currentMajor,
+                    currentMinor,
+                    scene,
+                    indicator,
+                    scoreHint,
+                    styleSummaryExample1,
+                    styleSummaryExample2,
+                    styleSummaryExample3,
+                    styleSummaryExample4
+            ));
         }
         return result;
     }
 
-    private static boolean looksLikeRuleHeaderRow(String major, String minor, String scene, String indicator, String scoreHint) {
+    private static boolean looksLikeRuleHeaderRow(
+            String major,
+            String minor,
+            String scene,
+            String indicator,
+            String scoreHint,
+            String styleSummaryExample1,
+            String styleSummaryExample2,
+            String styleSummaryExample3,
+            String styleSummaryExample4
+    ) {
         return isRuleHeader(major, RULE_MAJOR_HEADER_HINTS)
                 || isRuleHeader(minor, RULE_MINOR_HEADER_HINTS)
                 || isRuleHeader(scene, RULE_SCENE_HEADER_HINTS)
                 || isRuleHeader(indicator, RULE_INDICATOR_HEADER_HINTS)
-                || isRuleHeader(scoreHint, RULE_SCORE_HINT_HEADER_HINTS);
+                || isRuleHeader(scoreHint, RULE_SCORE_HINT_HEADER_HINTS)
+                || isRuleHeader(styleSummaryExample1, RULE_STYLE_SUMMARY_HEADER_HINTS)
+                || isRuleHeader(styleSummaryExample2, RULE_STYLE_SUMMARY_HEADER_HINTS)
+                || isRuleHeader(styleSummaryExample3, RULE_STYLE_SUMMARY_HEADER_HINTS)
+                || isRuleHeader(styleSummaryExample4, RULE_STYLE_SUMMARY_HEADER_HINTS);
     }
 
     private static int scoreRuleRows(List<EventRuleTemplateRow> rows) {
@@ -647,6 +747,18 @@ public final class ExcelUtil {
             if (StringUtils.hasText(row.indicatorText)) {
                 score++;
             }
+            if (StringUtils.hasText(row.styleSummaryExample1)) {
+                score++;
+            }
+            if (StringUtils.hasText(row.styleSummaryExample2)) {
+                score++;
+            }
+            if (StringUtils.hasText(row.styleSummaryExample3)) {
+                score++;
+            }
+            if (StringUtils.hasText(row.styleSummaryExample4)) {
+                score++;
+            }
         }
         return score + keySet.size() * 2;
     }
@@ -654,7 +766,7 @@ public final class ExcelUtil {
     private static RuleColumnMapping detectRuleColumns(List<String[]> rows) {
         int bestHeaderRow = -1;
         int bestScore = -1;
-        RuleColumnMapping best = new RuleColumnMapping(-1, 0, 1, 2, 3, 4);
+        RuleColumnMapping best = new RuleColumnMapping(-1, 0, 1, 2, 3, 4, 5, 6, 7, 8);
         int maxScanRows = Math.min(rows.size(), 30);
         for (int rowIndex = 0; rowIndex < maxScanRows; rowIndex++) {
             String[] row = rows.get(rowIndex);
@@ -666,6 +778,10 @@ public final class ExcelUtil {
             Integer sceneCol = null;
             Integer indicatorCol = null;
             Integer scoreHintCol = null;
+            Integer styleSummaryCol1 = null;
+            Integer styleSummaryCol2 = null;
+            Integer styleSummaryCol3 = null;
+            Integer styleSummaryCol4 = null;
 
             for (int col = 0; col < row.length; col++) {
                 String value = normalizeRuleValue(readCsvCol(row, col));
@@ -687,6 +803,21 @@ public final class ExcelUtil {
                 if (scoreHintCol == null && isRuleHeader(value, RULE_SCORE_HINT_HEADER_HINTS)) {
                     scoreHintCol = col;
                 }
+                if (styleSummaryCol1 == null && isRuleHeader(value, RULE_STYLE_SUMMARY_1_HEADER_HINTS)) {
+                    styleSummaryCol1 = col;
+                }
+                if (styleSummaryCol2 == null && isRuleHeader(value, RULE_STYLE_SUMMARY_2_HEADER_HINTS)) {
+                    styleSummaryCol2 = col;
+                }
+                if (styleSummaryCol3 == null && isRuleHeader(value, RULE_STYLE_SUMMARY_3_HEADER_HINTS)) {
+                    styleSummaryCol3 = col;
+                }
+                if (styleSummaryCol4 == null && isRuleHeader(value, RULE_STYLE_SUMMARY_4_HEADER_HINTS)) {
+                    styleSummaryCol4 = col;
+                }
+                if (styleSummaryCol1 == null && isRuleHeader(value, RULE_STYLE_SUMMARY_HEADER_HINTS)) {
+                    styleSummaryCol1 = col;
+                }
             }
 
             int rowScore = 0;
@@ -705,6 +836,18 @@ public final class ExcelUtil {
             if (scoreHintCol != null) {
                 rowScore += 1;
             }
+            if (styleSummaryCol1 != null) {
+                rowScore += 1;
+            }
+            if (styleSummaryCol2 != null) {
+                rowScore += 1;
+            }
+            if (styleSummaryCol3 != null) {
+                rowScore += 1;
+            }
+            if (styleSummaryCol4 != null) {
+                rowScore += 1;
+            }
             if (rowScore > bestScore) {
                 bestScore = rowScore;
                 bestHeaderRow = rowIndex;
@@ -714,13 +857,17 @@ public final class ExcelUtil {
                         minorCol == null ? 1 : minorCol,
                         sceneCol == null ? 2 : sceneCol,
                         indicatorCol == null ? 3 : indicatorCol,
-                        scoreHintCol == null ? 4 : scoreHintCol
+                        scoreHintCol == null ? 4 : scoreHintCol,
+                        styleSummaryCol1 == null ? 5 : styleSummaryCol1,
+                        styleSummaryCol2 == null ? 6 : styleSummaryCol2,
+                        styleSummaryCol3 == null ? 7 : styleSummaryCol3,
+                        styleSummaryCol4 == null ? 8 : styleSummaryCol4
                 );
             }
         }
 
         if (bestScore < 3) {
-            return new RuleColumnMapping(-1, 0, 1, 2, 3, 4);
+            return new RuleColumnMapping(-1, 0, 1, 2, 3, 4, 5, 6, 7, 8);
         }
         return best;
     }
@@ -754,7 +901,11 @@ public final class ExcelUtil {
             int minorCol,
             int sceneCol,
             int indicatorCol,
-            int scoreHintCol
+            int scoreHintCol,
+            int styleSummaryCol1,
+            int styleSummaryCol2,
+            int styleSummaryCol3,
+            int styleSummaryCol4
     ) {
     }
 
@@ -955,6 +1106,165 @@ public final class ExcelUtil {
             return -1;
         }
         return rows.size() + Math.min(level2Or3Count, 200) + level1Set.size() * 3;
+    }
+
+    private static EventImportRow parseEventRowFromColumns(String[] values, int rowNo, EventColumnMapping mapping) {
+        if (values == null || mapping == null) {
+            return null;
+        }
+        EventImportRow row = new EventImportRow();
+        row.description = readCsvCol(values, mapping.descriptionCol).trim();
+        row.scoreDelta = parseDouble(readCsvCol(values, mapping.scoreCol), 0);
+        row.ownerUsername = readCsvCol(values, mapping.ownerUsernameCol).trim();
+        row.ownerDisplayName = readCsvCol(values, mapping.ownerNameCol).trim();
+        row.occurredAt = parseOptionalDateText(readCsvCol(values, mapping.dateCol).trim(), rowNo);
+
+        String c4 = readCsvCol(values, mapping.natureCol).trim();
+        String c5 = readCsvCol(values, mapping.majorCol).trim();
+        String c6 = readCsvCol(values, mapping.minorCol).trim();
+        String c7 = readCsvCol(values, mapping.categoryCol).trim();
+        String c8 = readCsvCol(values, mapping.styleSummaryCol).trim();
+        String c9 = readCsvCol(values, mapping.level3Col).trim();
+
+        if (looksLikeEventNature(c4)) {
+            row.eventNature = c4;
+            row.majorCategory = c5;
+            row.minorCategory = c6;
+            row.categoryName = c7;
+            row.styleSummaryExample = c8;
+        } else if (!mapping.legacy) {
+            row.eventNature = "";
+            row.majorCategory = c5;
+            row.minorCategory = c6;
+            row.categoryName = c7;
+            row.styleSummaryExample = c8;
+            row.categoryLevel1 = c5;
+            row.categoryLevel2 = c6;
+            row.categoryLevel3 = c9;
+        } else if (StringUtils.hasText(c5) || StringUtils.hasText(c6) || StringUtils.hasText(c9)) {
+            row.categoryLevel1 = c4;
+            row.categoryLevel2 = c5;
+            row.categoryLevel3 = StringUtils.hasText(c9) ? c9 : c6;
+            row.categoryName = c7;
+            row.styleSummaryExample = c8;
+        } else {
+            row.categoryName = c4;
+            row.eventType = c5;
+            row.styleSummaryExample = c6;
+        }
+        return row;
+    }
+
+    private static EventColumnMapping detectEventColumnMapping(String[] headers) {
+        EventColumnMapping mapping = new EventColumnMapping();
+        if (headers == null || headers.length == 0) {
+            mapping.legacy = true;
+            return mapping;
+        }
+        for (int i = 0; i < headers.length; i++) {
+            String header = normalizeHeader(headers[i]);
+            if (header.isEmpty()) {
+                continue;
+            }
+            if (mapping.descriptionCol < 0 && containsAny(header, EVENT_DESCRIPTION_HEADER_HINTS)) mapping.descriptionCol = i;
+            if (mapping.scoreCol < 0 && containsAny(header, EVENT_SCORE_HEADER_HINTS)) mapping.scoreCol = i;
+            if (mapping.ownerUsernameCol < 0 && containsAny(header, EVENT_OWNER_USERNAME_HEADER_HINTS)) mapping.ownerUsernameCol = i;
+            if (mapping.ownerNameCol < 0 && containsAny(header, EVENT_OWNER_NAME_HEADER_HINTS)) mapping.ownerNameCol = i;
+            if (mapping.dateCol < 0 && containsAny(header, EVENT_DATE_HEADER_HINTS)) mapping.dateCol = i;
+            if (mapping.natureCol < 0 && containsAny(header, EVENT_NATURE_HEADER_HINTS)) mapping.natureCol = i;
+            if (mapping.majorCol < 0 && containsAny(header, EVENT_MAJOR_HEADER_HINTS)) mapping.majorCol = i;
+            if (mapping.minorCol < 0 && containsAny(header, EVENT_MINOR_HEADER_HINTS)) mapping.minorCol = i;
+            if (mapping.level3Col < 0 && containsAny(header, EVENT_LEVEL3_HEADER_HINTS)) mapping.level3Col = i;
+            if (mapping.categoryCol < 0 && containsAny(header, EVENT_CATEGORY_HEADER_HINTS)) mapping.categoryCol = i;
+            if (mapping.styleSummaryCol < 0 && containsAny(header, EVENT_STYLE_SUMMARY_HEADER_HINTS)) mapping.styleSummaryCol = i;
+        }
+        boolean hasModernHeader = mapping.descriptionCol >= 0
+                && mapping.scoreCol >= 0
+                && mapping.dateCol >= 0
+                && (mapping.ownerUsernameCol >= 0 || mapping.ownerNameCol >= 0);
+        if (!hasModernHeader) {
+            mapping.legacy = true;
+            mapping.applyLegacyDefaults();
+            return mapping;
+        }
+        mapping.legacy = false;
+        mapping.applyDefaults(headers.length);
+        return mapping;
+    }
+
+    private static String normalizeHeader(String raw) {
+        if (!StringUtils.hasText(raw)) {
+            return "";
+        }
+        return raw.trim()
+                .replace("（", "(")
+                .replace("）", ")")
+                .replace("：", ":")
+                .replaceAll("\\s+", "")
+                .toLowerCase(Locale.ROOT);
+    }
+
+    private static LocalDate parseOptionalDateText(String raw, int rowNo) {
+        if (!StringUtils.hasText(raw)) {
+            return null;
+        }
+        return parseDateText(raw, rowNo);
+    }
+
+    private static String[] toRowValues(Row row, int minColumns) {
+        int maxCell = row == null ? 0 : row.getLastCellNum();
+        int width = Math.max(minColumns, maxCell > 0 ? maxCell : 0);
+        if (width <= 0) {
+            return new String[0];
+        }
+        String[] values = new String[width];
+        for (int i = 0; i < width; i++) {
+            values[i] = text(row.getCell(i));
+        }
+        return values;
+    }
+
+    private static final class EventColumnMapping {
+        int descriptionCol = -1;
+        int scoreCol = -1;
+        int ownerUsernameCol = -1;
+        int ownerNameCol = -1;
+        int dateCol = -1;
+        int natureCol = -1;
+        int majorCol = -1;
+        int minorCol = -1;
+        int level3Col = -1;
+        int categoryCol = -1;
+        int styleSummaryCol = -1;
+        boolean legacy;
+
+        void applyDefaults(int size) {
+            if (descriptionCol < 0) descriptionCol = 0;
+            if (scoreCol < 0) scoreCol = 1;
+            if (ownerUsernameCol < 0) ownerUsernameCol = 2;
+            if (ownerNameCol < 0) ownerNameCol = 3;
+            if (dateCol < 0) dateCol = 4;
+            if (natureCol < 0) natureCol = 5;
+            if (majorCol < 0) majorCol = 6;
+            if (minorCol < 0) minorCol = 7;
+            if (categoryCol < 0) categoryCol = 8;
+            if (styleSummaryCol < 0) styleSummaryCol = Math.min(9, Math.max(0, size - 1));
+            if (level3Col < 0) level3Col = 8;
+        }
+
+        void applyLegacyDefaults() {
+            descriptionCol = 0;
+            scoreCol = 1;
+            ownerUsernameCol = 2;
+            ownerNameCol = -1;
+            dateCol = 3;
+            natureCol = 4;
+            majorCol = 5;
+            minorCol = 6;
+            categoryCol = 7;
+            styleSummaryCol = 8;
+            level3Col = 6;
+        }
     }
 
     private static String readCsvCol(String[] cols, int index) {

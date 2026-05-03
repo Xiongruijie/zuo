@@ -92,7 +92,7 @@ public class EventController {
     @PostMapping
     public ApiResponse<EventRecord> create(@RequestBody EventRecord req, HttpSession session) {
         SessionUser login = access.requireLogin(session);
-        access.requireAnyRole(login, Role.ROOT_ADMIN, Role.BRANCH_ADMIN);
+        access.requireAnyRole(login, Role.ROOT_ADMIN, Role.BRANCH_ADMIN, Role.DEPT_LEADER);
         EventRecord saved = createInternal(req, login);
         return ApiResponse.ok("created", saved);
     }
@@ -100,7 +100,7 @@ public class EventController {
     @PutMapping("/{id}")
     public ApiResponse<EventRecord> update(@PathVariable Long id, @RequestBody EventRecord req, HttpSession session) {
         SessionUser login = access.requireLogin(session);
-        access.requireAnyRole(login, Role.ROOT_ADMIN, Role.BRANCH_ADMIN);
+        access.requireAnyRole(login, Role.ROOT_ADMIN, Role.BRANCH_ADMIN, Role.DEPT_LEADER);
 
         EventRecord current = store.findEventById(id);
         if (current == null) {
@@ -120,6 +120,9 @@ public class EventController {
         }
         if (StringUtils.hasText(req.responsibility)) {
             current.responsibility = req.responsibility;
+        }
+        if (req.styleSummaryExample != null) {
+            current.styleSummaryExample = normalizeStyleSummaryExample(req.styleSummaryExample);
         }
         if (req.categoryId != null || StringUtils.hasText(req.categoryName)) {
             CategoryItem category = resolveCategory(req.categoryId, req.categoryName);
@@ -142,6 +145,9 @@ public class EventController {
             current.categoryId = null;
             current.categoryName = toEventCategoryName(rule);
             current.ruleId = rule.id;
+            if (!StringUtils.hasText(current.styleSummaryExample)) {
+                current.styleSummaryExample = firstRuleStyleSummary(rule);
+            }
         }
         current.eventType = EVENT_TYPE_STYLE;
 
@@ -152,7 +158,7 @@ public class EventController {
     @DeleteMapping("/{id}")
     public ApiResponse<Object> delete(@PathVariable Long id, HttpSession session) {
         SessionUser login = access.requireLogin(session);
-        access.requireAnyRole(login, Role.ROOT_ADMIN, Role.BRANCH_ADMIN);
+        access.requireAnyRole(login, Role.ROOT_ADMIN, Role.BRANCH_ADMIN, Role.DEPT_LEADER);
 
         EventRecord current = store.findEventById(id);
         if (current == null) {
@@ -167,7 +173,7 @@ public class EventController {
     @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ApiResponse<Map<String, Object>> importEvents(@RequestParam("file") MultipartFile file, HttpSession session) {
         SessionUser login = access.requireLogin(session);
-        access.requireAnyRole(login, Role.ROOT_ADMIN, Role.BRANCH_ADMIN);
+        access.requireAnyRole(login, Role.ROOT_ADMIN, Role.BRANCH_ADMIN, Role.DEPT_LEADER);
 
         List<EventImportRow> rows = ExcelUtil.readEvents(file);
         int success = 0;
@@ -177,10 +183,7 @@ public class EventController {
         for (int i = 0; i < rows.size(); i++) {
             EventImportRow row = rows.get(i);
             try {
-                UserAccount owner = store.findUserByUsername(row.ownerUsername);
-                if (owner == null) {
-                    throw new AppException(400, "owner username does not exist");
-                }
+                UserAccount owner = resolveImportOwner(row);
                 assertCanManageOwner(login, owner);
 
                 EventRuleItem rule = resolveImportRule(row, owner);
@@ -198,12 +201,16 @@ public class EventController {
                 event.occurredAt = row.occurredAt == null ? LocalDate.now() : row.occurredAt;
                 event.eventType = EVENT_TYPE_STYLE;
                 event.responsibility = owner.name;
+                event.styleSummaryExample = normalizeStyleSummaryExample(row.styleSummaryExample);
 
                 if (rule != null) {
                     assertRuleAllowedForOwner(owner, rule);
                     event.ruleId = rule.id;
                     event.categoryId = null;
                     event.categoryName = toEventCategoryName(rule);
+                    if (!StringUtils.hasText(event.styleSummaryExample)) {
+                        event.styleSummaryExample = firstRuleStyleSummary(rule);
+                    }
                 } else if (category != null) {
                     assertCategoryAllowedForOwner(owner, category);
                     event.categoryId = category.id;
@@ -227,6 +234,48 @@ public class EventController {
         return ApiResponse.ok("import completed", result);
     }
 
+    private UserAccount resolveImportOwner(EventImportRow row) {
+        if (row == null) {
+            throw new AppException(400, "owner is required");
+        }
+        String ownerUsername = trimToNull(row.ownerUsername);
+        String ownerDisplayName = trimToNull(row.ownerDisplayName);
+
+        UserAccount owner = null;
+        if (StringUtils.hasText(ownerUsername)) {
+            owner = store.findUserByUsername(ownerUsername);
+        }
+        if (owner == null && StringUtils.hasText(ownerDisplayName)) {
+            owner = findUserByExactName(ownerDisplayName);
+        }
+        if (owner == null && StringUtils.hasText(ownerUsername)) {
+            // Compatible with files where "责任人" may be filled by姓名而非账号
+            owner = findUserByExactName(ownerUsername);
+        }
+        if (owner == null) {
+            throw new AppException(400, "owner account/name does not exist");
+        }
+        return owner;
+    }
+
+    private UserAccount findUserByExactName(String name) {
+        if (!StringUtils.hasText(name)) {
+            return null;
+        }
+        String normalized = name.trim();
+        List<UserAccount> matches = store.listUsers().stream()
+                .filter(item -> item != null && StringUtils.hasText(item.name))
+                .filter(item -> normalized.equals(item.name.trim()))
+                .toList();
+        if (matches.isEmpty()) {
+            return null;
+        }
+        if (matches.size() > 1) {
+            throw new AppException(400, "owner name is ambiguous: " + normalized);
+        }
+        return matches.get(0);
+    }
+
     private EventRuleItem resolveImportRule(EventImportRow row, UserAccount owner) {
         if (row == null || owner == null) {
             return null;
@@ -237,7 +286,7 @@ public class EventController {
             return null;
         }
 
-        String expectedScope = isManagerRole(owner.role) ? CATEGORY_SCOPE_MANAGER : CATEGORY_SCOPE_STAFF;
+        String expectedScope = isManagerSubject(owner) ? CATEGORY_SCOPE_MANAGER : CATEGORY_SCOPE_STAFF;
         String expectedNature = normalizeImportNature(row.eventNature, row.scoreDelta);
 
         List<EventRuleItem> matches = store.listEventRules().stream()
@@ -349,10 +398,41 @@ public class EventController {
         return value.trim();
     }
 
+    private String normalizeStyleSummaryExample(String value) {
+        if (!StringUtils.hasText(value)) {
+            return "";
+        }
+        String normalized = value.trim().replaceAll("\\s+", " ");
+        if (normalized.length() > 500) {
+            normalized = normalized.substring(0, 500);
+        }
+        return normalized;
+    }
+
+    private String firstRuleStyleSummary(EventRuleItem rule) {
+        if (rule == null) {
+            return "";
+        }
+        String[] values = new String[] {
+                rule.styleSummaryExample1,
+                rule.styleSummaryExample2,
+                rule.styleSummaryExample3,
+                rule.styleSummaryExample4,
+                rule.styleSummaryExample
+        };
+        for (String value : values) {
+            String normalized = normalizeStyleSummaryExample(value);
+            if (StringUtils.hasText(normalized)) {
+                return normalized;
+            }
+        }
+        return "";
+    }
+
     @GetMapping("/template")
     public ResponseEntity<byte[]> template(HttpSession session) {
         SessionUser login = access.requireLogin(session);
-        access.requireAnyRole(login, Role.ROOT_ADMIN, Role.BRANCH_ADMIN);
+        access.requireAnyRole(login, Role.ROOT_ADMIN, Role.BRANCH_ADMIN, Role.DEPT_LEADER);
 
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=events-template.xlsx")
@@ -381,6 +461,7 @@ public class EventController {
         req.dept = owner.dept;
         req.occurredAt = req.occurredAt == null ? LocalDate.now() : req.occurredAt;
         req.eventType = EVENT_TYPE_STYLE;
+        req.styleSummaryExample = normalizeStyleSummaryExample(req.styleSummaryExample);
         assertCategoryAllowedForOwner(owner, category);
         assertRuleAllowedForOwner(owner, rule);
 
@@ -388,6 +469,9 @@ public class EventController {
             req.categoryId = null;
             req.categoryName = toEventCategoryName(rule);
             req.ruleId = rule.id;
+            if (!StringUtils.hasText(req.styleSummaryExample)) {
+                req.styleSummaryExample = firstRuleStyleSummary(rule);
+            }
         } else if (category != null) {
             req.categoryId = category.id;
             req.categoryName = toEventCategoryName(category);
@@ -458,7 +542,7 @@ public class EventController {
         if (CATEGORY_SCOPE_ALL.equals(scope)) {
             return;
         }
-        boolean manager = isManagerRole(owner.role);
+        boolean manager = isManagerSubject(owner);
         if (manager && CATEGORY_SCOPE_MANAGER.equals(scope)) {
             return;
         }
@@ -471,8 +555,8 @@ public class EventController {
         throw new AppException(400, "selected category is not for staff events");
     }
 
-    private boolean isManagerRole(Role role) {
-        return role == Role.BRANCH_ADMIN || role == Role.DEPT_LEADER;
+    private boolean isManagerSubject(UserAccount owner) {
+        return access.isManagerSubject(owner);
     }
 
     private void assertEventCategorySelectable(CategoryItem category) {
@@ -605,7 +689,7 @@ public class EventController {
         if (owner == null || rule == null) {
             return;
         }
-        String expectedScope = isManagerRole(owner.role) ? CATEGORY_SCOPE_MANAGER : CATEGORY_SCOPE_STAFF;
+        String expectedScope = isManagerSubject(owner) ? CATEGORY_SCOPE_MANAGER : CATEGORY_SCOPE_STAFF;
         String scope = StringUtils.hasText(rule.ruleScope) ? rule.ruleScope.trim().toUpperCase() : CATEGORY_SCOPE_STAFF;
         if (!expectedScope.equals(scope)) {
             if (CATEGORY_SCOPE_MANAGER.equals(expectedScope)) {
@@ -639,6 +723,7 @@ public class EventController {
         target.eventType = source.eventType;
         target.occurredAt = source.occurredAt;
         target.responsibility = source.responsibility;
+        target.styleSummaryExample = source.styleSummaryExample;
         return target;
     }
 
@@ -676,33 +761,32 @@ public class EventController {
     }
 
     private void assertCanManageOwner(SessionUser login, UserAccount owner) {
-        if (login.role == Role.ROOT_ADMIN) {
-            if (owner.role == Role.ROOT_ADMIN) {
-                throw new AppException(403, "root admin cannot manage root admin events");
-            }
+        if (isManagerSubject(owner) && !access.canManageManagerQuant(login)) {
+            throw new AppException(403, "no permission to manage manager events");
+        }
+        if (access.canManageUser(login, owner)) {
             return;
         }
-
-        if (login.role == Role.BRANCH_ADMIN) {
-            if (!login.dept.equals(owner.dept)) {
-                throw new AppException(403, "branch admin can only manage current department");
-            }
-            if (owner.role != Role.STAFF) {
-                throw new AppException(403, "branch admin can only manage staff events");
-            }
-            return;
-        }
-
-        throw new AppException(403, "no permission");
+        throw new AppException(403, "no permission to manage this account");
     }
 
     private boolean canViewEvent(SessionUser login, EventRecord event) {
         if (login.role == Role.ROOT_ADMIN) {
             return true;
         }
-        if (login.role == Role.BRANCH_ADMIN || login.role == Role.DEPT_LEADER) {
-            return login.dept.equals(event.dept);
+        if (login.id != null && login.id.equals(event.ownerUserId)) {
+            return true;
         }
-        return login.id.equals(event.ownerUserId);
+        if (login.role == Role.BRANCH_ADMIN || login.role == Role.DEPT_LEADER) {
+            if (event == null || event.ownerUserId == null) {
+                return false;
+            }
+            UserAccount owner = store.findUserById(event.ownerUserId);
+            if (owner == null) {
+                return false;
+            }
+            return access.canManageUser(login, owner);
+        }
+        return false;
     }
 }

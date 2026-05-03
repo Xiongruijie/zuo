@@ -6,6 +6,9 @@ import com.zuo.app.model.AppException;
 import com.zuo.app.model.Role;
 import com.zuo.app.model.SessionUser;
 import com.zuo.app.model.UserAccount;
+import com.zuo.app.platform.model.PlatformAccountView;
+import com.zuo.app.platform.model.PlatformOrgUnit;
+import com.zuo.app.platform.service.PlatformStore;
 import com.zuo.app.service.AccessService;
 import com.zuo.app.service.InMemoryStore;
 import com.zuo.app.service.ScoreService;
@@ -27,9 +30,13 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDate;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/users")
@@ -38,11 +45,13 @@ public class UserController {
     private final InMemoryStore store;
     private final AccessService access;
     private final ScoreService scoreService;
+    private final PlatformStore platformStore;
 
-    public UserController(InMemoryStore store, AccessService access, ScoreService scoreService) {
+    public UserController(InMemoryStore store, AccessService access, ScoreService scoreService, PlatformStore platformStore) {
         this.store = store;
         this.access = access;
         this.scoreService = scoreService;
+        this.platformStore = platformStore;
     }
 
     @GetMapping
@@ -50,12 +59,16 @@ public class UserController {
         SessionUser login = access.requireLogin(session);
         Map<Long, Double> monthScoreMap = scoreService.buildCurrentMonthScoreMap();
         Map<Long, Double> yearScoreMap = scoreService.buildCurrentYearScoreMap();
+        Map<String, PlatformAccountView> platformAccounts = platformStore.listAccountViews().stream()
+                .filter(item -> item != null && StringUtils.hasText(item.username))
+                .collect(Collectors.toMap(item -> item.username.trim().toUpperCase(), item -> item, (a, b) -> a));
         List<Map<String, Object>> data = store.listUsers().stream()
                 .filter(user -> access.canViewUser(login, user))
                 .map(user -> toSafeMap(
                         user,
                         monthScoreMap.getOrDefault(user.id, 100.0),
-                        yearScoreMap.getOrDefault(user.id, 100.0)
+                        yearScoreMap.getOrDefault(user.id, 100.0),
+                        platformAccounts.get(normalizeUsername(user.username))
                 ))
                 .toList();
         return ApiResponse.ok(data);
@@ -69,23 +82,23 @@ public class UserController {
 
         if (login.role == Role.BRANCH_ADMIN) {
             if (req.role == Role.ROOT_ADMIN) {
-                throw new AppException(403, "\u79d1\u5ba4\u7ba1\u7406\u5458\u4e0d\u80fd\u521b\u5efa\u515a\u603b\u652f\u7ba1\u7406\u5458");
+                throw new AppException(403, "科室管理员不能创建党总支管理员");
             }
-            if (req.role == Role.BRANCH_ADMIN) {
-                throw new AppException(403, "\u79d1\u5ba4\u7ba1\u7406\u5458\u4e0d\u80fd\u521b\u5efa\u79d1\u5ba4\u7ba1\u7406\u5458");
+            if (req.role == Role.BRANCH_ADMIN || req.role == Role.DEPT_LEADER) {
+                throw new AppException(403, "科室管理员只能创建职员");
             }
             req.branch = login.branch;
             req.dept = login.dept;
         }
 
         if (store.existsUsername(req.username)) {
-            throw new AppException(400, "\u7528\u6237\u540d\u5df2\u5b58\u5728");
+            throw new AppException(400, "用户名已存在");
         }
 
         req.id = null;
         req.enabled = true;
         UserAccount saved = store.saveUser(req);
-        return ApiResponse.ok("\u521b\u5efa\u6210\u529f", toSafeMap(saved));
+        return ApiResponse.ok("创建成功", toSafeMap(saved));
     }
 
     @PutMapping("/{id}")
@@ -95,14 +108,14 @@ public class UserController {
 
         UserAccount current = store.findUserById(id);
         if (current == null) {
-            throw new AppException(404, "\u7528\u6237\u4e0d\u5b58\u5728");
+            throw new AppException(404, "用户不存在");
         }
         assertCanEditUser(login, current);
 
         if (StringUtils.hasText(req.username)) {
             String nextUsername = req.username.trim();
             if (!nextUsername.equals(current.username) && store.existsUsername(nextUsername)) {
-                throw new AppException(400, "\u7528\u6237\u540d\u5df2\u5b58\u5728");
+                throw new AppException(400, "用户名已存在");
             }
             current.username = nextUsername;
         }
@@ -125,8 +138,8 @@ public class UserController {
             }
         } else if (login.role == Role.BRANCH_ADMIN) {
             if (req.role != null) {
-                if (req.role != Role.STAFF && req.role != Role.DEPT_LEADER) {
-                    throw new AppException(403, "BRANCH_ADMIN can only set role to STAFF or DEPT_LEADER");
+                if (req.role != Role.STAFF) {
+                    throw new AppException(403, "BRANCH_ADMIN can only set role to STAFF");
                 }
                 current.role = req.role;
             }
@@ -144,7 +157,7 @@ public class UserController {
         current.enabled = req.enabled;
 
         store.saveUser(current);
-        return ApiResponse.ok("\u66f4\u65b0\u6210\u529f", toSafeMap(current));
+        return ApiResponse.ok("更新成功", toSafeMap(current));
     }
 
     @DeleteMapping("/{id}")
@@ -154,17 +167,17 @@ public class UserController {
 
         UserAccount user = store.findUserById(id);
         if (user == null) {
-            throw new AppException(404, "\u7528\u6237\u4e0d\u5b58\u5728");
+            throw new AppException(404, "用户不存在");
         }
-        if (login.role == Role.BRANCH_ADMIN && !login.dept.equals(user.dept)) {
-            throw new AppException(403, "\u79d1\u5ba4\u7ba1\u7406\u5458\u53ea\u80fd\u5220\u9664\u672c\u79d1\u5ba4\u7528\u6237");
+        if ((login.role == Role.BRANCH_ADMIN || login.role == Role.DEPT_LEADER) && !access.canManageUser(login, user)) {
+            throw new AppException(403, "无权限删除该用户");
         }
         if (store.hasEventByUserId(id)) {
-            throw new AppException(400, "\u8be5\u7528\u6237\u5b58\u5728\u5173\u8054\u4e8b\u4ef6\uff0c\u65e0\u6cd5\u5220\u9664");
+            throw new AppException(400, "该用户存在关联事件，无法删除");
         }
 
         store.deleteUser(id);
-        return ApiResponse.ok("\u5220\u9664\u6210\u529f", null);
+        return ApiResponse.ok("删除成功", null);
     }
 
     @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -211,7 +224,7 @@ public class UserController {
         result.put("total", rows.size());
         result.put("success", success);
         result.put("failed", failed);
-        return ApiResponse.ok("\u5bfc\u5165\u5b8c\u6210", result);
+        return ApiResponse.ok("导入完成", result);
     }
 
     @GetMapping("/template")
@@ -223,6 +236,40 @@ public class UserController {
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=users-template.xlsx")
                 .contentType(MediaType.APPLICATION_OCTET_STREAM)
                 .body(ExcelUtil.userTemplate());
+    }
+
+    @PostMapping("/me/password")
+    public ApiResponse<Object> changeMyPassword(@RequestBody ChangePasswordRequest req, HttpSession session) {
+        SessionUser login = access.requireLogin(session);
+        if (login.id == null) {
+            throw new AppException(401, "please login first");
+        }
+        if (req == null || !StringUtils.hasText(req.oldPassword)
+                || !StringUtils.hasText(req.newPassword)
+                || !StringUtils.hasText(req.confirmPassword)) {
+            throw new AppException(400, "oldPassword/newPassword/confirmPassword are required");
+        }
+        String oldPassword = req.oldPassword.trim();
+        String newPassword = req.newPassword.trim();
+        String confirmPassword = req.confirmPassword.trim();
+        if (!newPassword.equals(confirmPassword)) {
+            throw new AppException(400, "newPassword and confirmPassword do not match");
+        }
+        if (newPassword.length() < 6) {
+            throw new AppException(400, "newPassword must be at least 6 characters");
+        }
+
+        UserAccount current = store.findUserById(login.id);
+        if (current == null || !current.enabled) {
+            throw new AppException(404, "account does not exist");
+        }
+        if (!Objects.equals(current.password, oldPassword)) {
+            throw new AppException(400, "oldPassword is incorrect");
+        }
+        current.password = newPassword;
+        store.saveUser(current);
+        platformStore.updateAccountPasswordByUsername(current.username, newPassword);
+        return ApiResponse.ok("password updated", null);
     }
 
     @PostMapping({"/annual-score-summary", "/reset-month-score"})
@@ -245,10 +292,14 @@ public class UserController {
     }
 
     private Map<String, Object> toSafeMap(UserAccount user) {
-        return toSafeMap(user, calcCurrentMonthScore(user.id), calcCurrentYearScore(user.id));
+        PlatformAccountView platformAccount = platformStore.listAccountViews().stream()
+                .filter(item -> item != null && normalizeUsername(item.username).equals(normalizeUsername(user.username)))
+                .findFirst()
+                .orElse(null);
+        return toSafeMap(user, calcCurrentMonthScore(user.id), calcCurrentYearScore(user.id), platformAccount);
     }
 
-    private Map<String, Object> toSafeMap(UserAccount user, double monthScore, double yearScore) {
+    private Map<String, Object> toSafeMap(UserAccount user, double monthScore, double yearScore, PlatformAccountView platformAccount) {
         Map<String, Object> item = new HashMap<>();
         item.put("id", user.id);
         item.put("username", user.username);
@@ -256,11 +307,76 @@ public class UserController {
         item.put("role", user.role);
         item.put("roleLabel", user.role.getLabel());
         item.put("branch", user.branch);
-        item.put("dept", user.dept);
+        item.put("dept", resolveDisplayDept(user, platformAccount));
         item.put("enabled", user.enabled);
         item.put("monthScore", scoreService.roundTo1(monthScore));
         item.put("yearScore", scoreService.roundTo1(yearScore));
+        boolean manager = access.isManagerSubject(user);
+        item.put("manager", manager);
+        item.put("tuanwei", platformAccount != null && platformAccount.tuanwei);
+        item.put("tuangan", platformAccount != null && platformAccount.tuangan);
+        item.put("platformRoleStatus", resolvePlatformRoleStatus(platformAccount));
+        item.put("platformRoleNames", resolvePlatformRoleNames(platformAccount));
         return item;
+    }
+
+    private String resolvePlatformRoleStatus(PlatformAccountView platformAccount) {
+        if (platformAccount == null || platformAccount.roleBindings == null || platformAccount.roleBindings.isEmpty()) {
+            return "未绑定";
+        }
+        if (!platformAccount.enabled) {
+            return "停用";
+        }
+        return "启用";
+    }
+
+    private List<String> resolvePlatformRoleNames(PlatformAccountView platformAccount) {
+        if (platformAccount == null || platformAccount.roleBindings == null) {
+            return Collections.emptyList();
+        }
+        Map<Long, String> roleNameMap = platformStore.listRoleViews().stream()
+                .collect(Collectors.toMap(role -> role.id, role -> role.name, (a, b) -> a));
+        return platformAccount.roleBindings.stream()
+                .map(binding -> roleNameMap.get(binding.roleId))
+                .filter(StringUtils::hasText)
+                .distinct()
+                .toList();
+    }
+
+    private String normalizeUsername(String username) {
+        return StringUtils.hasText(username) ? username.trim().toUpperCase() : "";
+    }
+
+    private String resolveDisplayDept(UserAccount user, PlatformAccountView platformAccount) {
+        if (platformAccount == null || platformAccount.roleBindings == null || platformAccount.roleBindings.isEmpty()) {
+            return user.dept;
+        }
+        Optional<String> scopedDept = platformAccount.roleBindings.stream()
+                .filter(Objects::nonNull)
+                .map(binding -> platformStore.findOrgById(binding.orgUnitId))
+                .filter(Objects::nonNull)
+                .filter(org -> org.enabled)
+                .sorted((a, b) -> Integer.compare(
+                        b.level > 0 ? b.level : 0,
+                        a.level > 0 ? a.level : 0
+                ))
+                .map(this::normalizeOrgName)
+                .filter(StringUtils::hasText)
+                .findFirst();
+        return scopedDept.orElse(user.dept);
+    }
+
+    private String normalizeOrgName(PlatformOrgUnit org) {
+        if (org == null || !StringUtils.hasText(org.name)) {
+            return "";
+        }
+        return org.name.trim();
+    }
+
+    public static class ChangePasswordRequest {
+        public String oldPassword;
+        public String newPassword;
+        public String confirmPassword;
     }
 
     private double calcCurrentMonthScore(Long userId) {
@@ -281,7 +397,7 @@ public class UserController {
         if (req == null || !StringUtils.hasText(req.username) || !StringUtils.hasText(req.password)
                 || !StringUtils.hasText(req.name) || req.role == null || !StringUtils.hasText(req.branch)
                 || !StringUtils.hasText(req.dept)) {
-            throw new AppException(400, "\u7528\u6237\u53c2\u6570\u4e0d\u5b8c\u6574");
+            throw new AppException(400, "用户参数不完整");
         }
     }
 
@@ -294,21 +410,15 @@ public class UserController {
         }
 
         if (login.role == Role.BRANCH_ADMIN) {
-            if (!login.dept.equals(target.dept)) {
-                throw new AppException(403, "BRANCH_ADMIN can only edit users in same dept");
-            }
-            if (target.role == Role.ROOT_ADMIN || target.role == Role.BRANCH_ADMIN) {
-                throw new AppException(403, "BRANCH_ADMIN can only edit dept leader or staff");
+            if (!access.canManageUser(login, target)) {
+                throw new AppException(403, "BRANCH_ADMIN can only edit manageable staff");
             }
             return;
         }
 
         if (login.role == Role.DEPT_LEADER) {
-            if (!login.dept.equals(target.dept)) {
-                throw new AppException(403, "DEPT_LEADER can only edit users in same dept");
-            }
-            if (target.role != Role.STAFF) {
-                throw new AppException(403, "DEPT_LEADER can only edit staff");
+            if (!access.canManageUser(login, target)) {
+                throw new AppException(403, "DEPT_LEADER can only edit manageable staff");
             }
             return;
         }
@@ -316,4 +426,3 @@ public class UserController {
         throw new AppException(403, "No permission");
     }
 }
-

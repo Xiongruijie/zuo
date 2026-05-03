@@ -1,0 +1,986 @@
+﻿<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>权限与角色管理</title>
+    <link rel="stylesheet" href="https://unpkg.com/element-ui@2.15.14/lib/theme-chalk/index.css"/>
+    <style>
+        body {
+            margin: 0;
+            background: radial-gradient(circle at 0 0, #dbeafe 0, #f4f7fc 35%);
+            font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+            color: #1f2d3d;
+        }
+        .topbar {
+            height: 60px;
+            background: linear-gradient(95deg, #0a365d, #0f4c81);
+            color: #fff;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 16px;
+            box-shadow: 0 10px 24px rgba(13, 55, 94, 0.22);
+        }
+        .muted { color: #dbe7ff; font-size: 12px; margin-left: 8px; }
+        .main { padding: 16px; }
+        .panel {
+            background: #fff;
+            border-radius: 12px;
+            padding: 14px;
+            border: 1px solid #dbe4ef;
+        }
+        .stats-row {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 10px;
+            margin-bottom: 12px;
+        }
+        .stat-card {
+            border: 1px solid #dbe4ef;
+            border-radius: 10px;
+            background: #f8fbff;
+            padding: 10px 12px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .stat-label { color: #4f6480; font-size: 13px; }
+        .stat-value { font-size: 22px; color: #1a4670; font-weight: 700; }
+        .toolbar { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }
+        .manage-layout {
+            display: grid;
+            grid-template-columns: minmax(420px, 0.95fr) minmax(460px, 1.05fr);
+            gap: 12px;
+            align-items: start;
+        }
+        .panel-block {
+            border: 1px solid #dbe4ef;
+            border-radius: 10px;
+            background: #fff;
+            padding: 10px;
+        }
+        .panel-block-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 8px;
+            color: #355776;
+            font-weight: 700;
+            font-size: 13px;
+        }
+        .edit-indicator {
+            margin-bottom: 10px;
+            border-radius: 6px;
+            padding: 8px 10px;
+            border: 1px solid #d7e7fb;
+            background: #f3f8ff;
+            color: #2e5e8c;
+            font-size: 13px;
+        }
+        .edit-indicator strong { color: #1a4670; }
+        .scope-row, .bind-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr auto;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+        .row-main { color: #1f3e5a; font-weight: 600; line-height: 18px; }
+        .row-sub { color: #7589a1; font-size: 12px; line-height: 16px; }
+        .org-table .el-table__body tr.org-row-active > td,
+        .role-table .el-table__body tr.role-row-active > td,
+        .account-table .el-table__body tr.account-row-active > td {
+            background: #e7f2ff !important;
+        }
+        @media (max-width: 1280px) {
+            .manage-layout { grid-template-columns: 1fr; }
+            .stats-row { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+<div id="app">
+    <div class="topbar">
+        <div>
+            <strong>权限与角色管理</strong>
+            <span class="muted">平台治理中心</span>
+        </div>
+        <div>
+            <span th:text="${userName}">管理员</span>
+            <el-tag size="mini" type="info" style="margin-left:8px;" th:text="${userRoleLabel}">党总支管理员</el-tag>
+            <el-button size="mini" style="margin-left:10px;" @click="goPlatform">返回平台首页</el-button>
+            <el-button size="mini" type="primary" plain @click="openStyleQuant">进入作风量化</el-button>
+            <el-button size="mini" style="margin-left:10px;" @click="changePassword">修改密码</el-button>
+        </div>
+    </div>
+
+    <div class="main">
+        <div class="panel">
+            <div class="stats-row">
+                <div class="stat-card">
+                    <div class="stat-label">组织数量</div>
+                    <div class="stat-value">{{ orgUnits.length }}</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">角色数量</div>
+                    <div class="stat-value">{{ roles.length }}</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">账号数量</div>
+                    <div class="stat-value">{{ accounts.length }}</div>
+                </div>
+            </div>
+
+            <el-tabs v-model="activeTab">
+                <el-tab-pane label="组织管理" name="org">
+                    <div class="toolbar">
+                        <el-button type="primary" size="small" @click="resetOrgForm">新增组织</el-button>
+                        <el-button size="small" @click="loadAll">刷新</el-button>
+                    </div>
+                    <div class="manage-layout">
+                        <div class="panel-block">
+                            <div class="panel-block-head">
+                                <span>组织列表</span>
+                                <el-tag size="mini">{{ orgUnits.length }}</el-tag>
+                            </div>
+                            <el-table
+                                ref="orgTable"
+                                class="org-table"
+                                :data="orgUnits"
+                                border
+                                stripe
+                                size="small"
+                                height="540"
+                                row-key="id"
+                                highlight-current-row
+                                :row-class-name="orgRowClassName"
+                                @row-click="editOrg"
+                            >
+                                <el-table-column label="ID" prop="id" width="70"/>
+                                <el-table-column label="组织名称" min-width="220">
+                                    <template slot-scope="scope">
+                                        <div class="row-main" :style="{ paddingLeft: (((scope.row.level || 1) - 1) * 14) + 'px' }">{{ scope.row.name }}</div>
+                                        <div class="row-sub">{{ renderOrgPath(scope.row) }}</div>
+                                    </template>
+                                </el-table-column>
+                                <el-table-column label="上级组织" width="160">
+                                    <template slot-scope="scope">{{ renderOrgName(scope.row.parentId) }}</template>
+                                </el-table-column>
+                                <el-table-column label="层级" prop="level" width="70"/>
+                                <el-table-column label="状态" width="80">
+                                    <template slot-scope="scope">{{ scope.row.enabled ? '启用' : '停用' }}</template>
+                                </el-table-column>
+                                <el-table-column label="操作" width="150">
+                                    <template slot-scope="scope">
+                                        <el-button type="text" @click.stop="editOrg(scope.row)">编辑</el-button>
+                                        <el-button type="text" style="color:#f56c6c;" @click.stop="deleteOrg(scope.row)">删除</el-button>
+                                    </template>
+                                </el-table-column>
+                            </el-table>
+                        </div>
+
+                        <div class="panel-block">
+                            <div class="panel-block-head">
+                                <span>组织编辑</span>
+                                <el-tag v-if="activeOrgId" size="mini" type="success">编辑中</el-tag>
+                            </div>
+                            <div class="edit-indicator">
+                                <strong>{{ orgEditorTitle }}</strong>
+                            </div>
+                            <el-form label-width="110px" size="small">
+                                <el-form-item label="组织名称"><el-input v-model="orgForm.name"/></el-form-item>
+                                <el-form-item label="组织层级">
+                                    <el-input-number v-model="orgForm.levelNo" :min="1" :max="12" style="width:100%;" @change="handleOrgLevelChange"/>
+                                </el-form-item>
+                                <el-form-item label="上级组织">
+                                    <el-select v-model="orgForm.parentId" clearable style="width:100%;" :disabled="normalizeOrgLevel(orgForm.levelNo) <= 1">
+                                        <el-option v-for="item in orgParentOptions" :key="'org-parent-'+item.id" :label="item.label" :value="item.id"/>
+                                    </el-select>
+                                </el-form-item>
+                                <div class="row-sub" style="margin:-6px 0 8px 110px;">
+                                    自动读取“当前层级 - 1”的组织作为上级候选
+                                </div>
+                                <el-form-item label="是否启用"><el-switch v-model="orgForm.enabled"/></el-form-item>
+                                <el-form-item>
+                                    <el-button type="primary" @click="saveOrg">保存</el-button>
+                                    <el-button @click="resetOrgForm">重置</el-button>
+                                </el-form-item>
+                            </el-form>
+                        </div>
+                    </div>
+                </el-tab-pane>
+
+                <el-tab-pane label="角色管理" name="role">
+                    <div class="toolbar">
+                        <el-button type="primary" size="small" @click="resetRoleForm">新增角色</el-button>
+                        <el-button size="small" @click="loadAll">刷新</el-button>
+                    </div>
+                    <div class="manage-layout">
+                        <div class="panel-block">
+                            <div class="panel-block-head">
+                                <span>角色列表</span>
+                                <el-tag size="mini" type="success">{{ roles.length }}</el-tag>
+                            </div>
+                            <el-table
+                                ref="roleTable"
+                                class="role-table"
+                                :data="roles"
+                                border
+                                stripe
+                                size="small"
+                                height="540"
+                                row-key="id"
+                                highlight-current-row
+                                :row-class-name="roleRowClassName"
+                                @row-click="editRole"
+                            >
+                                <el-table-column label="角色名称" min-width="180">
+                                    <template slot-scope="scope">{{ roleDisplayName(scope.row) }}</template>
+                                </el-table-column>
+                                <el-table-column label="管辖范围" min-width="180">
+                                    <template slot-scope="scope">{{ roleScopeLabel(scope.row) }}</template>
+                                </el-table-column>
+                                <el-table-column label="状态" width="80">
+                                    <template slot-scope="scope">{{ scope.row.enabled ? '启用' : '停用' }}</template>
+                                </el-table-column>
+                                <el-table-column label="操作" width="150">
+                                    <template slot-scope="scope">
+                                        <el-button type="text" @click.stop="editRole(scope.row)">编辑</el-button>
+                                        <el-button type="text" style="color:#f56c6c;" @click.stop="deleteRole(scope.row)">删除</el-button>
+                                    </template>
+                                </el-table-column>
+                            </el-table>
+                        </div>
+
+                        <div class="panel-block">
+                            <div class="panel-block-head">
+                                <span>角色编辑</span>
+                                <el-tag v-if="activeRoleId" size="mini" type="success">编辑中</el-tag>
+                            </div>
+                            <div class="edit-indicator">
+                                <strong>{{ roleEditorTitle }}</strong>
+                            </div>
+                            <el-form label-width="110px" size="small">
+                                
+                                <el-form-item label="角色名称"><el-input v-model="roleForm.name"/></el-form-item>
+                                <el-form-item label="角色类型">
+                                    <el-select v-model="roleForm.personaType" style="width:100%;">
+                                        <el-option
+                                            v-for="item in rolePersonaOptions"
+                                            :key="'persona-'+item.value"
+                                            :label="item.label"
+                                            :value="item.value"
+                                        ></el-option>
+                                    </el-select>
+                                </el-form-item>
+                                
+                                <el-form-item label="管理范围">
+                                    <el-select v-model="roleForm.scopeOrgUnitId" style="width:100%;">
+                                        <el-option v-for="item in orgSelectOptions" :key="'role-scope-'+item.id" :label="item.label" :value="item.id"/>
+                                    </el-select>
+                                </el-form-item>
+                                <el-form-item label="是否启用"><el-switch v-model="roleForm.enabled"/></el-form-item>
+                                <div class="row-sub" style="margin:-6px 0 10px 110px;">
+                                    保存时自动生成角色编码，并自动同步角色权限范围
+                                </div>
+                                <el-form-item>
+                                    <el-button type="primary" @click="saveRole">保存</el-button>
+                                    <el-button @click="resetRoleForm">重置</el-button>
+                                </el-form-item>
+                            </el-form>
+                        </div>
+                    </div>
+                </el-tab-pane>
+
+                <el-tab-pane label="账号管理" name="account">
+                    <div class="toolbar">
+                        <el-button type="primary" size="small" @click="resetAccountForm">新增账号</el-button>
+                        <el-button size="small" @click="loadAll">刷新</el-button>
+                    </div>
+                    <div class="manage-layout">
+                        <div class="panel-block">
+                            <div class="panel-block-head">
+                                <span>账号列表</span>
+                                <el-tag size="mini" type="warning">{{ accounts.length }}</el-tag>
+                            </div>
+                            <el-table
+                                ref="accountTable"
+                                class="account-table"
+                                :data="accounts"
+                                border
+                                stripe
+                                size="small"
+                                height="540"
+                                row-key="id"
+                                highlight-current-row
+                                :row-class-name="accountRowClassName"
+                                @row-click="editAccount"
+                            >
+                                <el-table-column label="账号" width="180">
+                                    <template slot-scope="scope">{{ accountDisplayValue(scope.row && scope.row.username) }}</template>
+                                </el-table-column>
+                                <el-table-column label="姓名" min-width="180">
+                                    <template slot-scope="scope">{{ accountDisplayValue(scope.row && scope.row.displayName) }}</template>
+                                </el-table-column>
+                                <el-table-column label="角色状态" width="100">
+                                    <template slot-scope="scope">{{ accountRoleStatus(scope.row) }}</template>
+                                </el-table-column>
+                                <el-table-column label="操作" width="180">
+                                    <template slot-scope="scope">
+                                        <el-tag v-if="activeAccountId === scope.row.id" size="mini" type="success">编辑中</el-tag>
+                                        <el-button type="text" @click.stop="editAccount(scope.row)">编辑</el-button>
+                                        <el-button type="text" style="color:#f56c6c;" @click.stop="deleteAccount(scope.row)">删除</el-button>
+                                    </template>
+                                </el-table-column>
+                            </el-table>
+                        </div>
+
+                        <div class="panel-block">
+                            <div class="panel-block-head">
+                                <span>账号编辑</span>
+                                <el-tag v-if="activeAccountId" size="mini" type="success">编辑中</el-tag>
+                            </div>
+                            <div class="edit-indicator">
+                                <strong>{{ accountEditorTitle }}</strong>
+                            </div>
+                            <el-form label-width="110px" size="small">
+                                <el-form-item label="账号"><el-input v-model="accountForm.username"/></el-form-item>
+                                <el-form-item label="密码"><el-input v-model="accountForm.password" placeholder="更新时可留空"/></el-form-item>
+                                <el-form-item label="姓名"><el-input v-model="accountForm.displayName"/></el-form-item>
+                                <el-form-item label="角色">
+                                    <el-select v-model="accountForm.roleId" style="width:100%;">
+                                        <el-option v-for="role in roles" :key="'acc-role-'+role.id" :label="roleDisplayName(role)" :value="role.id"/>
+                                    </el-select>
+                                </el-form-item>
+                                <el-form-item label="手机号"><el-input v-model="accountForm.phone"/></el-form-item>
+                                <el-form-item label="邮箱"><el-input v-model="accountForm.email"/></el-form-item>
+                                <el-form-item label="是否为管理者"><el-switch v-model="accountForm.manager"/></el-form-item>
+                                <el-form-item label="是否为团委"><el-switch v-model="accountForm.tuanwei"/></el-form-item>
+                                <el-form-item label="是否为团干"><el-switch v-model="accountForm.tuangan"/></el-form-item>
+                                <el-form-item label="是否启用"><el-switch v-model="accountForm.enabled"/></el-form-item>
+                                <el-form-item>
+                                    <el-button type="primary" @click="saveAccount">保存</el-button>
+                                    <el-button @click="resetAccountForm">重置</el-button>
+                                </el-form-item>
+                            </el-form>
+                        </div>
+                    </div>
+                </el-tab-pane>
+            </el-tabs>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/vue@2.7.16/dist/vue.js"></script>
+<script src="https://unpkg.com/element-ui@2.15.14/lib/index.js"></script>
+<script>
+new Vue({
+  el: '#app',
+  data() {
+    return {
+      activeTab: 'org',
+      orgUnits: [],
+      roles: [],
+      attrDefs: [],
+      accounts: [],
+      activeOrgId: null,
+      activeRoleId: null,
+      activeAccountId: null,
+            rolePersonaOptions: [
+        { label: '管理者', value: 'MANAGER' },
+        { label: '职员', value: 'STAFF' }
+      ],
+      orgForm: { id: null, code: '', name: '', dimension: 'PARTY', type: 'DEPT', levelNo: 1, parentId: 0, sortNo: 1, enabled: true, extJson: '' },
+      roleForm: { id: null, code: '', name: '', personaType: 'MANAGER', scopeType: 'SELF_AND_DESC', scopeOrgUnitId: null, enabled: true },
+      accountForm: { id: null, username: '', password: '', displayName: '', phone: '', email: '', manager: false, tuanwei: false, tuangan: false, enabled: true, roleId: null }
+    }
+  },
+  created() { this.loadAll(); },
+  computed: {
+        orgEditorTitle() {
+      if (!this.orgForm.id) return '当前为新增组织模式';
+      return '当前编辑组织: ' + (this.orgForm.name || '(未填写名称)') + ' (层级: ' + this.normalizeOrgLevel(this.orgForm.levelNo) + ', ID: ' + this.orgForm.id + ')';
+    },
+    roleEditorTitle() {
+      if (!this.roleForm.id) return '当前为新增角色模式';
+      const scopeName = this.renderOrgName(this.roleForm.scopeOrgUnitId);
+      return '当前编辑角色: ' + (this.roleForm.name || '(未填写名称)') + ' (范围: ' + scopeName + ', ID: ' + this.roleForm.id + ')';
+    },
+    accountEditorTitle() {
+      if (!this.accountForm.id) return '当前为新增账号模式';
+      const name = this.accountForm.displayName || '(未填写姓名)';
+      const username = this.accountForm.username || '(未填写账号)';
+      return '当前编辑账号: ' + name + ' / ' + username + ' (ID: ' + this.accountForm.id + ')';
+    },
+    orgParentOptions() {
+      const level = this.normalizeOrgLevel(this.orgForm.levelNo);
+      if (level <= 1) return [{ id: 0, label: '(根节点)' }];
+      const expectedParentLevel = level - 1;
+      const optionList = this.buildOrgOptions(false, this.orgForm.id);
+      const levelMap = new Map((this.orgUnits || []).map(item => [Number(item.id), Number(item.level || 0)]));
+      return optionList.filter(item => levelMap.get(Number(item.id)) === expectedParentLevel);
+    },
+    orgSelectOptions() {
+      return this.buildOrgOptions(false, null);
+    },
+    
+  },
+  methods: {
+    async request(url, method = 'GET', body = null) {
+      const res = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: body ? JSON.stringify(body) : null
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) throw new Error((json && json.message) || '请求失败');
+      return json.data;
+    },
+    async loadAll() {
+      try {
+        const [orgs, defs, roles, accounts] = await Promise.all([
+          this.request('/api/platform/org-units'),
+          this.request('/api/platform/role-attr-defs'),
+          this.request('/api/platform/roles'),
+          this.request('/api/platform/accounts')
+        ]);
+        this.orgUnits = orgs || [];
+        this.attrDefs = defs || [];
+        this.roles = roles || [];
+        this.accounts = accounts || [];
+        if (this.roleForm.personaType !== 'MANAGER' && this.roleForm.personaType !== 'STAFF') {
+          this.roleForm.personaType = 'MANAGER';
+        }
+        this.handleOrgLevelChange();
+      } catch (e) {
+        this.$message.error(e.message || '加载失败');
+      }
+    },
+    goPlatform() { window.location.href = '/platform/console'; },
+    openStyleQuant() { window.location.href = '/platform/module/style-quant'; },
+    async changePassword() {
+      const oldPassword = window.prompt("请输入旧密码", "");
+      if (oldPassword === null) return;
+      const newPassword = window.prompt("请输入新密码（至少6位）", "");
+      if (newPassword === null) return;
+      const confirmPassword = window.prompt("请再次输入新密码", "");
+      if (confirmPassword === null) return;
+      const oldPwd = String(oldPassword || "").trim();
+      const newPwd = String(newPassword || "").trim();
+      const confirmPwd = String(confirmPassword || "").trim();
+      if (!oldPwd || !newPwd || !confirmPwd) {
+        this.$message.error("旧密码、新密码、确认密码均不能为空");
+        return;
+      }
+      if (newPwd.length < 6) {
+        this.$message.error("新密码至少6位");
+        return;
+      }
+      if (newPwd !== confirmPwd) {
+        this.$message.error("两次输入的新密码不一致");
+        return;
+      }
+      try {
+        const res = await fetch('/api/users/me/password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({ oldPassword: oldPwd, newPassword: newPwd, confirmPassword: confirmPwd })
+        });
+        const json = await res.json();
+        if (!res.ok || !json.success) {
+          throw new Error((json && json.message) || '修改失败');
+        }
+        this.$message.success('密码已修改，请重新登录');
+        window.location.href = '/platform/login';
+      } catch (e) {
+        this.$message.error(e.message || '修改失败');
+      }
+    },
+
+    parseOptions(optionsJson) {
+      if (!optionsJson) return [];
+      try { const arr = JSON.parse(optionsJson); return Array.isArray(arr) ? arr : []; } catch (_) { return []; }
+    },
+        formatEnumLabel(value) {
+      if (value === 'STAFF') return '职员';
+      if (value === 'MANAGER') return '管理者';
+      return value;
+    },
+    rolePersonaLabel(value) {
+      return value === 'STAFF' ? '职员' : '管理者';
+    },
+    roleDisplayName(role) {
+      const name = role && role.name ? String(role.name).trim() : '';
+      if (name) return name;
+      const code = role && role.code ? String(role.code).trim() : '';
+      return code || '未命名角色';
+    },
+    rolePersonaOf(role) {
+      const raw = role && role.attributes ? String(role.attributes.PERSONA_TYPE || '').trim().toUpperCase() : '';
+      return raw === 'STAFF' ? 'STAFF' : 'MANAGER';
+    },
+    rolePrimaryScope(role) {
+      const scopes = Array.isArray(role && role.scopes) ? role.scopes : [];
+      return scopes.find(item => item && item.enabled !== false) || scopes[0] || null;
+    },
+    normalizeRoleScopeType(scopeType) {
+      const raw = String(scopeType || '').trim().toUpperCase();
+      if (raw === 'ALL' || raw === 'SELF_ONLY' || raw === 'SELF_AND_DESC' || raw === 'CUSTOM') return raw;
+      return 'SELF_AND_DESC';
+    },
+        roleScopeTypeLabel(scopeType) {
+      const type = this.normalizeRoleScopeType(scopeType);
+      if (type === 'ALL') return '全部组织';
+      if (type === 'SELF_ONLY') return '仅本组织';
+      if (type === 'SELF_AND_DESC') return '本组织及下级';
+      return '自定义范围';
+    },
+        roleScopeLabel(role) {
+      const scope = this.rolePrimaryScope(role);
+      if (!scope) return '-';
+      const type = this.normalizeRoleScopeType(scope.scopeType);
+      if (type === 'ALL') return '全部组织';
+      const orgName = this.renderOrgName(scope.orgUnitId);
+      return orgName + '（' + this.roleScopeTypeLabel(type) + '）';
+    },
+    roleAllowedOrgIds(role) {
+      const scope = this.rolePrimaryScope(role);
+      const allOrgIds = (this.orgUnits || [])
+        .map(item => Number(item.id))
+        .filter(id => Number.isFinite(id) && id > 0);
+      if (!scope) return new Set(allOrgIds);
+      const type = this.normalizeRoleScopeType(scope.scopeType);
+      const orgId = Number(scope.orgUnitId || 0);
+      if (type === 'ALL') return new Set(allOrgIds);
+      if (!Number.isFinite(orgId) || orgId <= 0) return new Set();
+      if (type === 'SELF_AND_DESC') return this.collectDescendantIds(orgId);
+      return new Set([orgId]);
+    },
+    buildRoleCodeByName(name, currentCode) {
+      if (currentCode && String(currentCode).trim()) return String(currentCode).trim().toUpperCase();
+      const raw = String(name || 'ROLE').trim().toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+      const base = raw || 'ROLE';
+      const suffix = Date.now().toString(36).toUpperCase();
+      return ('ROLE_' + base + '_' + suffix).slice(0, 64);
+    },
+    normalizeOrgLevel(level) {
+      const n = Number(level || 1);
+      if (!Number.isFinite(n)) return 1;
+      if (n < 1) return 1;
+      if (n > 12) return 12;
+      return Math.floor(n);
+    },
+    handleOrgLevelChange() {
+      const level = this.normalizeOrgLevel(this.orgForm.levelNo);
+      this.orgForm.levelNo = level;
+      if (level <= 1) {
+        this.orgForm.parentId = 0;
+        return;
+      }
+      const validParentIds = new Set((this.orgParentOptions || []).map(item => Number(item.id)));
+      const currentParentId = Number(this.orgForm.parentId || 0);
+      if (!validParentIds.has(currentParentId)) {
+        this.orgForm.parentId = null;
+      }
+    },
+    inferOrgTypeByLevel(level) {
+      if (level <= 1) return 'GENERAL_BRANCH';
+      if (level === 2) return 'BRANCH';
+      return 'DEPT';
+    },
+    buildOrgCodeByName(name, currentCode) {
+      if (currentCode && String(currentCode).trim()) return String(currentCode).trim().toUpperCase();
+      const raw = String(name || 'ORG').trim().toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+      const base = raw || 'ORG';
+      const suffix = Date.now().toString(36).toUpperCase();
+      return ('ORG_' + base + '_' + suffix).slice(0, 64);
+    },
+    nextOrgSortNo(parentId, selfId) {
+      const targetParent = Number(parentId || 0);
+      const maxSort = (this.orgUnits || [])
+        .filter(item => Number(item.parentId || 0) === targetParent && Number(item.id) !== Number(selfId || 0))
+        .map(item => Number(item.sortNo || 0))
+        .filter(n => Number.isFinite(n) && n > 0)
+        .reduce((m, n) => Math.max(m, n), 0);
+      return maxSort + 1;
+    },
+    renderOrgName(id) {
+      const target = Number(id || 0);
+      if (!Number.isFinite(target) || target <= 0) return '(根节点)';
+      const org = (this.orgUnits || []).find(item => Number(item.id) === target);
+      return org ? org.name : ('#' + target);
+    },
+    renderOrgPath(row) {
+      if (!row) return '-';
+      const parentName = this.renderOrgName(row.parentId);
+      return '上级: ' + parentName + ' · 层级: ' + (row.level || '-');
+    },
+    collectDescendantIds(rootId) {
+      const root = Number(rootId || 0);
+      if (!Number.isFinite(root) || root <= 0) return new Set();
+      const children = new Map();
+      (this.orgUnits || []).forEach(item => {
+        const id = Number(item.id || 0);
+        const parentId = Number(item.parentId || 0);
+        if (!Number.isFinite(id) || id <= 0) return;
+        if (!children.has(parentId)) children.set(parentId, []);
+        children.get(parentId).push(id);
+      });
+      const blocked = new Set([root]);
+      const stack = [root];
+      while (stack.length > 0) {
+        const current = stack.pop();
+        const list = children.get(current) || [];
+        list.forEach(id => {
+          if (blocked.has(id)) return;
+          blocked.add(id);
+          stack.push(id);
+        });
+      }
+      return blocked;
+    },
+    buildOrgOptions(includeRoot, excludedRootId) {
+      const blocked = this.collectDescendantIds(excludedRootId);
+      const byParent = new Map();
+      const all = (this.orgUnits || []).slice().sort((a, b) => {
+        const sortA = Number(a.sortNo || 0);
+        const sortB = Number(b.sortNo || 0);
+        if (sortA !== sortB) return sortA - sortB;
+        return Number(a.id || 0) - Number(b.id || 0);
+      });
+      all.forEach(item => {
+        const id = Number(item.id || 0);
+        if (!Number.isFinite(id) || id <= 0) return;
+        if (blocked.has(id)) return;
+        const parentId = Number(item.parentId || 0);
+        if (!byParent.has(parentId)) byParent.set(parentId, []);
+        byParent.get(parentId).push(item);
+      });
+      const options = [];
+      if (includeRoot) options.push({ id: 0, label: '(根节点)' });
+      const walk = (parentId, depth) => {
+        const list = byParent.get(parentId) || [];
+        list.forEach(item => {
+          const id = Number(item.id || 0);
+          const indent = depth > 0 ? '  '.repeat(depth) : '';
+          options.push({ id, label: indent + item.name + ' (#' + id + ')' });
+          walk(id, depth + 1);
+        });
+      };
+      walk(0, 0);
+      return options;
+    },
+
+    resetOrgForm() {
+      this.activeOrgId = null;
+      this.orgForm = { id: null, code: '', name: '', dimension: 'PARTY', type: 'DEPT', levelNo: 1, parentId: 0, sortNo: 1, enabled: true, extJson: '' };
+      this.handleOrgLevelChange();
+      this.$nextTick(() => {
+        if (this.$refs.orgTable && this.$refs.orgTable.setCurrentRow) {
+          this.$refs.orgTable.setCurrentRow();
+        }
+      });
+    },
+    editOrg(row) {
+      this.activeOrgId = row.id;
+      this.orgForm = JSON.parse(JSON.stringify(row));
+      this.orgForm.levelNo = this.normalizeOrgLevel(row.level || 1);
+      this.handleOrgLevelChange();
+      this.$nextTick(() => {
+        if (this.$refs.orgTable && this.$refs.orgTable.setCurrentRow) {
+          this.$refs.orgTable.setCurrentRow(row);
+        }
+      });
+    },
+    orgRowClassName({ row }) {
+      return this.activeOrgId === row.id ? 'org-row-active' : '';
+    },
+    async saveOrg() {
+      try {
+        const level = this.normalizeOrgLevel(this.orgForm.levelNo);
+        const payload = JSON.parse(JSON.stringify(this.orgForm));
+        payload.parentId = level <= 1 ? 0 : Number(payload.parentId || 0);
+        if (level > 1 && (!Number.isFinite(payload.parentId) || payload.parentId <= 0)) {
+          this.$message.error('请选择上级组织（层级 ' + (level - 1) + '）');
+          return;
+        }
+        if (level > 1) {
+          const parent = (this.orgUnits || []).find(item => Number(item.id) === Number(payload.parentId));
+          if (!parent || Number(parent.level || 0) !== (level - 1)) {
+            this.$message.error('上级组织必须是层级 ' + (level - 1) + ' 的组织');
+            return;
+          }
+        }
+        payload.dimension = 'PARTY';
+        payload.type = this.inferOrgTypeByLevel(level);
+        payload.code = this.buildOrgCodeByName(payload.name, payload.code);
+        payload.sortNo = this.nextOrgSortNo(payload.parentId, payload.id);
+        delete payload.levelNo;
+
+        if (payload.id) {
+          await this.request('/api/platform/org-units/' + payload.id, 'PUT', payload);
+        } else {
+          await this.request('/api/platform/org-units', 'POST', payload);
+        }
+        this.$message.success('组织保存成功');
+        this.resetOrgForm();
+        await this.loadAll();
+      } catch (e) {
+        this.$message.error(e.message || '保存失败');
+      }
+    },
+    async deleteOrg(row) {
+      const id = Number(row && row.id || 0);
+      if (!Number.isFinite(id) || id <= 0) return;
+      try {
+        await this.$confirm('确认删除组织「' + this.accountDisplayValue(row && row.name) + '」吗？', '提示', {
+          confirmButtonText: '确定',
+          cancelButtonText: '取消',
+          type: 'warning'
+        });
+      } catch (_) {
+        return;
+      }
+      try {
+        await this.request('/api/platform/org-units/' + id, 'DELETE');
+        if (this.activeOrgId === id) this.resetOrgForm();
+        await this.loadAll();
+        this.$message.success('组织已删除');
+      } catch (e) {
+        this.$message.error(e.message || '删除失败');
+      }
+    },
+
+    resetRoleForm() {
+      this.activeRoleId = null;
+      const firstOrg = (this.orgUnits || [])[0];
+      this.roleForm = {
+        id: null,
+        code: '',
+        name: '',
+        personaType: 'MANAGER',
+        scopeType: 'SELF_AND_DESC',
+        scopeOrgUnitId: firstOrg ? Number(firstOrg.id) : null,
+        enabled: true
+      };
+      this.$nextTick(() => {
+        if (this.$refs.roleTable && this.$refs.roleTable.setCurrentRow) {
+          this.$refs.roleTable.setCurrentRow();
+        }
+      });
+    },
+    editRole(row) {
+      const scope = this.rolePrimaryScope(row);
+      this.activeRoleId = row.id;
+      this.roleForm = {
+        id: row.id,
+        code: row.code,
+        name: this.roleDisplayName(row),
+        enabled: row.enabled,
+        personaType: this.rolePersonaOf(row),
+        scopeType: 'SELF_AND_DESC',
+        scopeOrgUnitId: scope && scope.orgUnitId ? Number(scope.orgUnitId) : null
+      };
+      this.$nextTick(() => {
+        if (this.$refs.roleTable && this.$refs.roleTable.setCurrentRow) {
+          this.$refs.roleTable.setCurrentRow(row);
+        }
+      });
+    },
+    roleRowClassName({ row }) {
+      return this.activeRoleId === row.id ? 'role-row-active' : '';
+    },
+    async saveRole() {
+      try {
+        const personaType = String(this.roleForm.personaType || 'MANAGER').toUpperCase() === 'STAFF' ? 'STAFF' : 'MANAGER';
+        const scopeType = 'SELF_AND_DESC';
+        const scopeOrgId = Number(this.roleForm.scopeOrgUnitId || 0);
+        if (!Number.isFinite(scopeOrgId) || scopeOrgId <= 0) {
+          this.$message.error('请选择角色管辖范围');
+          return;
+        }
+        const payload = {
+          id: this.roleForm.id,
+          code: this.buildRoleCodeByName(this.roleForm.name, this.roleForm.code),
+          name: this.roleForm.name,
+          description: '',
+          enabled: this.roleForm.enabled,
+          attributes: { PERSONA_TYPE: personaType },
+          scopes: [{
+            moduleCode: 'ALL',
+            scopeType,
+            orgUnitId: scopeOrgId,
+            enabled: true
+          }]
+        };
+        if (payload.id) {
+          await this.request('/api/platform/roles/' + payload.id, 'PUT', payload);
+        } else {
+          await this.request('/api/platform/roles', 'POST', payload);
+        }
+        this.$message.success('角色保存成功');
+        this.resetRoleForm();
+        await this.loadAll();
+      } catch (e) {
+        this.$message.error(e.message || '保存失败');
+      }
+    },
+    async deleteRole(row) {
+      const id = Number(row && row.id || 0);
+      if (!Number.isFinite(id) || id <= 0) return;
+      try {
+        await this.$confirm('确认删除角色「' + this.roleDisplayName(row) + '」吗？', '提示', {
+          confirmButtonText: '确定',
+          cancelButtonText: '取消',
+          type: 'warning'
+        });
+      } catch (_) {
+        return;
+      }
+      try {
+        await this.request('/api/platform/roles/' + id, 'DELETE');
+        if (this.activeRoleId === id) this.resetRoleForm();
+        await this.loadAll();
+        this.$message.success('角色已删除');
+      } catch (e) {
+        this.$message.error(e.message || '删除失败');
+      }
+    },
+
+    resetAccountForm() {
+      this.activeAccountId = null;
+      this.accountForm = { id: null, username: '', password: '', displayName: '', phone: '', email: '', manager: false, tuanwei: false, tuangan: false, enabled: true, roleId: null };
+      this.$nextTick(() => {
+        if (this.$refs.accountTable && this.$refs.accountTable.setCurrentRow) {
+          this.$refs.accountTable.setCurrentRow();
+        }
+      });
+    },
+    accountRoleName(row) {
+      const bindings = Array.isArray(row && row.roleBindings) ? row.roleBindings : [];
+      if (!bindings.length) return '-';
+      const names = bindings
+        .map(binding => {
+          const role = (this.roles || []).find(item => Number(item.id) === Number(binding && binding.roleId ? binding.roleId : 0));
+          return role ? this.roleDisplayName(role) : '';
+        })
+        .filter(Boolean);
+      return names.length ? Array.from(new Set(names)).join('、') : '-';
+    },
+    accountDisplayValue(value) {
+      const text = value == null ? '' : String(value).trim();
+      return text || '-';
+    },
+    accountRoleStatus(row) {
+      const bindings = Array.isArray(row && row.roleBindings) ? row.roleBindings : [];
+      if (!bindings.length) return '未绑定';
+      const roleEnabledList = bindings
+        .map(binding => (this.roles || []).find(item => Number(item.id) === Number(binding && binding.roleId ? binding.roleId : 0)))
+        .filter(Boolean)
+        .map(role => role.enabled !== false);
+      if (!roleEnabledList.length) return '未绑定';
+      const enabledCount = roleEnabledList.filter(Boolean).length;
+      if (enabledCount === roleEnabledList.length) return '启用';
+      if (enabledCount === 0) return '停用';
+      return '部分启用';
+    },
+    editAccount(row) {
+      const firstBinding = Array.isArray(row.roleBindings) && row.roleBindings.length > 0 ? row.roleBindings[0] : null;
+      this.activeAccountId = row.id;
+      this.accountForm = {
+        id: row.id,
+        username: row.username,
+        password: '',
+        displayName: row.displayName,
+        phone: row.phone,
+        email: row.email,
+        manager: row.manager === true,
+        tuanwei: row.tuanwei === true,
+        tuangan: row.tuangan === true,
+        enabled: row.enabled,
+        roleId: firstBinding && firstBinding.roleId != null ? Number(firstBinding.roleId) : null
+      };
+      this.$nextTick(() => {
+        if (this.$refs.accountTable && this.$refs.accountTable.setCurrentRow) {
+          this.$refs.accountTable.setCurrentRow(row);
+        }
+      });
+    },
+    accountRowClassName({ row }) {
+      return this.activeAccountId === row.id ? 'account-row-active' : '';
+    },
+    async saveAccount() {
+      try {
+        const roleId = Number(this.accountForm.roleId || 0);
+        if (!Number.isFinite(roleId) || roleId <= 0) {
+          this.$message.error('请选择角色');
+          return;
+        }
+        const payload = {
+          id: this.accountForm.id,
+          username: this.accountForm.username,
+          password: this.accountForm.password,
+          displayName: this.accountForm.displayName,
+          phone: this.accountForm.phone,
+          email: this.accountForm.email,
+          manager: this.accountForm.manager === true,
+          tuanwei: this.accountForm.tuanwei === true,
+          tuangan: this.accountForm.tuangan === true,
+          enabled: this.accountForm.enabled,
+          roleBindings: [{ roleId }]
+        };
+        if (payload.id) {
+          await this.request('/api/platform/accounts/' + payload.id, 'PUT', payload);
+        } else {
+          await this.request('/api/platform/accounts', 'POST', payload);
+        }
+        this.$message.success('账号保存成功');
+        this.resetAccountForm();
+        await this.loadAll();
+      } catch (e) {
+        this.$message.error(e.message || '保存失败');
+      }
+    },
+    async deleteAccount(row) {
+      const id = Number(row && row.id || 0);
+      if (!Number.isFinite(id) || id <= 0) return;
+      const label = this.accountDisplayValue(row && row.displayName) + ' / ' + this.accountDisplayValue(row && row.username);
+      try {
+        await this.$confirm('确认删除账号「' + label + '」吗？', '提示', {
+          confirmButtonText: '确定',
+          cancelButtonText: '取消',
+          type: 'warning'
+        });
+      } catch (_) {
+        return;
+      }
+      try {
+        await this.request('/api/platform/accounts/' + id, 'DELETE');
+        if (this.activeAccountId === id) this.resetAccountForm();
+        await this.loadAll();
+        this.$message.success('账号已删除');
+      } catch (e) {
+        this.$message.error(e.message || '删除失败');
+      }
+    }
+  }
+});
+</script>
+</body>
+</html>
+
+
+
+
+
+
+
+
+
+
+
+
+
+

@@ -1,0 +1,299 @@
+﻿<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>党建管理平台</title>
+    <link rel="stylesheet" href="https://unpkg.com/element-ui@2.15.14/lib/theme-chalk/index.css"/>
+    <style>
+        :root {
+            --brand: #0f4c81;
+            --brand-strong: #0a365d;
+            --bg: #f1f5fb;
+            --line: #dae3ef;
+            --text-sub: #5b667a;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+            background: radial-gradient(circle at 10% -10%, #dbeafe 0, #f1f5fb 42%);
+            color: #1f2a3d;
+        }
+        .topbar {
+            height: 60px;
+            background: linear-gradient(95deg, var(--brand-strong), var(--brand));
+            color: #fff;
+            padding: 0 18px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            box-shadow: 0 10px 24px rgba(13, 55, 94, 0.2);
+        }
+        .brand-title { font-weight: 700; letter-spacing: 0.5px; font-size: 17px; }
+        .brand-sub { font-size: 12px; opacity: 0.88; margin-left: 8px; }
+        .page {
+            max-width: 1280px;
+            margin: 0 auto;
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .head-card {
+            background: #fff;
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            padding: 14px 16px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+        .head-title { font-size: 18px; font-weight: 700; margin-bottom: 6px; }
+        .head-desc { color: var(--text-sub); font-size: 13px; }
+        .summary-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 10px;
+        }
+        .summary-item {
+            background: #fff;
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            padding: 12px;
+        }
+        .summary-title {
+            color: #607189;
+            font-size: 12px;
+            margin-bottom: 6px;
+        }
+        .summary-value {
+            font-size: 24px;
+            font-weight: 700;
+            color: #0f4c81;
+        }
+        .module-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 12px;
+        }
+        .module-card {
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            background: #fff;
+            padding: 14px;
+            min-height: 180px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .module-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+        .module-name { font-size: 16px; font-weight: 700; }
+        .module-desc {
+            font-size: 13px;
+            color: var(--text-sub);
+            line-height: 1.6;
+            min-height: 62px;
+        }
+        .module-actions {
+            margin-top: auto;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+        .module-code {
+            font-size: 12px;
+            color: #7a889e;
+        }
+    </style>
+</head>
+<body>
+<div id="app">
+    <div class="topbar">
+        <div>
+            <span class="brand-title">党建管理平台</span>
+            <span class="brand-sub">统一登录 · 统一权限 · 模块化业务</span>
+        </div>
+        <div>
+            <span th:text="${userName}">管理员</span>
+            <el-tag size="mini" type="info" style="margin-left:8px;" th:text="${userRoleLabel}">党总支管理员</el-tag>
+            <el-button size="mini" style="margin-left:10px;" @click="changePassword">修改密码</el-button>
+            <el-button size="mini" type="danger" plain style="margin-left:10px;" @click="logout">退出登录</el-button>
+        </div>
+    </div>
+
+    <div class="page">
+        <div class="head-card">
+            <div>
+                <div class="head-title">平台工作台</div>
+                <div class="head-desc">登录后先进入平台，再按权限进入各子功能模块。</div>
+            </div>
+            <el-button size="small" @click="loadModules">刷新模块</el-button>
+        </div>
+
+        <div class="summary-grid">
+            <div class="summary-item">
+                <div class="summary-title">可用模块数</div>
+                <div class="summary-value">{{ modules.length }}</div>
+            </div>
+            <div class="summary-item">
+                <div class="summary-title">已上线模块</div>
+                <div class="summary-value">{{ onlineCount }}</div>
+            </div>
+            <div class="summary-item">
+                <div class="summary-title">规划中模块</div>
+                <div class="summary-value">{{ planningCount }}</div>
+            </div>
+        </div>
+
+        <div class="module-grid">
+            <div class="module-card" v-for="m in modules" :key="m.code">
+                <div class="module-head">
+                    <div class="module-name">
+                        <i :class="m.icon || 'el-icon-menu'"></i>
+                        {{ m.name }}
+                    </div>
+                    <el-tag size="mini" :type="m.comingSoon ? 'warning' : 'success'">
+                        {{ m.stage || 'MVP' }}
+                    </el-tag>
+                </div>
+                <div class="module-desc">{{ m.description || '模块描述待补充。' }}</div>
+                <div class="module-actions">
+                    <span class="module-code">{{ m.code }}</span>
+                    <el-button type="primary" size="mini" plain @click="openModule(m)">
+                        {{ m.comingSoon ? '查看说明' : '进入模块' }}
+                    </el-button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/vue@2.7.16/dist/vue.js"></script>
+<script src="https://unpkg.com/element-ui@2.15.14/lib/index.js"></script>
+<script>
+new Vue({
+  el: '#app',
+  data() {
+    return {
+      modules: []
+    };
+  },
+  computed: {
+    onlineCount() {
+      return this.modules.filter(x => !x.comingSoon).length;
+    },
+    planningCount() {
+      return this.modules.filter(x => x.comingSoon).length;
+    }
+  },
+  created() {
+    this.clearStaleOverlays();
+    this.loadModules();
+    this.notifyForbidden();
+  },
+  mounted() {
+    window.addEventListener('pageshow', this.clearStaleOverlays);
+    this.$nextTick(() => this.clearStaleOverlays());
+  },
+  beforeDestroy() {
+    window.removeEventListener('pageshow', this.clearStaleOverlays);
+  },
+  methods: {
+    clearStaleOverlays() {
+      const staleSelectors = [
+        'body > .v-modal',
+        'body > .el-loading-mask',
+        'body > .el-message-box__wrapper'
+      ];
+      staleSelectors.forEach(selector => {
+        document.querySelectorAll(selector).forEach(node => node.remove());
+      });
+      document.body.classList.remove('el-popup-parent--hidden');
+      document.body.style.overflow = '';
+      document.body.style.paddingRight = '';
+    },
+    async loadModules() {
+      try {
+        const res = await fetch('/api/platform/modules', { credentials: 'same-origin' });
+        const json = await res.json();
+        if (!res.ok || !json.success) {
+          throw new Error((json && json.message) || '模块加载失败');
+        }
+        this.modules = (json.data || []).filter(x => !!x && x.enabled !== false);
+      } catch (e) {
+        this.$message.error(e.message || '模块加载失败');
+      }
+    },
+    openModule(module) {
+      if (!module || !module.entryPath) {
+        this.$message.warning('模块入口未配置');
+        return;
+      }
+      window.location.href = module.entryPath;
+    },
+    notifyForbidden() {
+      const qp = new URLSearchParams(window.location.search);
+      if (qp.get('forbidden') === 'access-center') {
+        this.$message.warning('当前账号没有“权限与角色管理”模块权限');
+      }
+    },
+    async changePassword() {
+      const oldPassword = window.prompt('请输入旧密码', '');
+      if (oldPassword === null) return;
+      const newPassword = window.prompt('请输入新密码（至少6位）', '');
+      if (newPassword === null) return;
+      const confirmPassword = window.prompt('请再次输入新密码', '');
+      if (confirmPassword === null) return;
+      const oldPwd = String(oldPassword || '').trim();
+      const newPwd = String(newPassword || '').trim();
+      const confirmPwd = String(confirmPassword || '').trim();
+      if (!oldPwd || !newPwd || !confirmPwd) {
+        this.$message.error('旧密码、新密码、确认密码均不能为空');
+        return;
+      }
+      if (newPwd.length < 6) {
+        this.$message.error('新密码至少6位');
+        return;
+      }
+      if (newPwd !== confirmPwd) {
+        this.$message.error('两次输入的新密码不一致');
+        return;
+      }
+      try {
+        const res = await fetch('/api/users/me/password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({ oldPassword: oldPwd, newPassword: newPwd, confirmPassword: confirmPwd })
+        });
+        const json = await res.json();
+        if (!res.ok || !json.success) {
+          throw new Error((json && json.message) || '修改失败');
+        }
+        this.$message.success('密码已修改，请重新登录');
+        await this.logout();
+      } catch (e) {
+        this.$message.error(e.message || '修改失败');
+      }
+    },
+    async logout() {
+      try {
+        await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+      } finally {
+        window.location.href = '/platform/login';
+      }
+    }
+  }
+});
+</script>
+</body>
+</html>

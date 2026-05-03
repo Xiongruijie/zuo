@@ -1,10 +1,11 @@
 ﻿const state = {
-  captchaId: null,
   me: null,
   users: [],
   categories: [],
   eventRules: [],
   events: [],
+  selectedStaffEventIds: new Set(),
+  selectedManagerEventIds: new Set(),
   editingEventId: null,
   editingManagerEventId: null,
   editingEventRuleId: null,
@@ -18,6 +19,8 @@
     selectedUserId: "",
     leaderboardDeptA: "",
     leaderboardDeptB: "",
+    distributionStart: "",
+    distributionEnd: "",
     behaviorStart: "",
     behaviorEnd: "",
     behaviorDept: "",
@@ -26,6 +29,8 @@
     selectedUserId: "",
     start: "",
     end: "",
+    distributionStart: "",
+    distributionEnd: "",
   },
   eventFilters: {
     staff: {
@@ -154,6 +159,30 @@ function buildRuleSceneIndicatorLabel(rule) {
   return major || minor || "";
 }
 
+function getRuleStyleSummaryExamples(rule) {
+  if (!rule) return [];
+  const list = [
+    rule.styleSummaryExample1,
+    rule.styleSummaryExample2,
+    rule.styleSummaryExample3,
+    rule.styleSummaryExample4,
+    rule.styleSummaryExample,
+  ];
+  const normalized = [];
+  list.forEach(value => {
+    const text = String(value || "").trim();
+    if (text && !normalized.includes(text)) {
+      normalized.push(text);
+    }
+  });
+  return normalized;
+}
+
+function firstRuleStyleSummaryExample(rule) {
+  const examples = getRuleStyleSummaryExamples(rule);
+  return examples.length > 0 ? examples[0] : "";
+}
+
 function parseLegacyRuleCategoryLabel(label) {
   const raw = String(label || "").trim();
   const parts = raw.split("/").map(s => String(s || "").trim()).filter(Boolean);
@@ -218,17 +247,10 @@ function canDeleteUsers() {
 }
 
 function canEditTargetUser(user) {
-  if (!state.me || !user) return false;
-  if (isRootAdmin()) {
-    return user.role !== "ROOT_ADMIN";
-  }
-  if (isDeptAdmin()) {
-    return user.dept === state.me.dept && user.role !== "ROOT_ADMIN" && user.role !== "BRANCH_ADMIN";
-  }
-  if (isDeptLeader()) {
-    return user.dept === state.me.dept && user.role === "STAFF";
-  }
-  return false;
+  if (!state.me || !user || !canEditUsers()) return false;
+  if (!isStaffUser(user)) return false;
+  if (Number(user.id) === Number(state.me.id)) return false;
+  return true;
 }
 
 function canManageSystem() {
@@ -236,7 +258,7 @@ function canManageSystem() {
 }
 
 function canManageEvents() {
-  return isRootAdmin() || isDeptAdmin();
+  return isRootAdmin() || isDeptAdmin() || isDeptLeader();
 }
 
 function canManageCategories() {
@@ -259,6 +281,27 @@ function isManagerRole(role) {
   return role === "BRANCH_ADMIN" || role === "DEPT_LEADER";
 }
 
+function isManagerUser(user) {
+  if (!user) return false;
+  if (typeof user.manager === "boolean") return user.manager;
+  return isManagerRole(user.role);
+}
+
+function isStaffUser(user) {
+  if (!user) return false;
+  return String(user.role || "").toUpperCase() === "STAFF" && !isManagerUser(user);
+}
+
+function getManagedStaffUsers() {
+  return (state.users || [])
+    .filter(isStaffUser)
+    .sort((a, b) => {
+      const deptCmp = compareNaturalText((a.dept || "").toString(), (b.dept || "").toString());
+      if (deptCmp !== 0) return deptCmp;
+      return compareNaturalText((a.name || "").toString(), (b.name || "").toString());
+    });
+}
+
 function canViewLeaderboard() {
   return isRootAdmin() || isDeptAdmin();
 }
@@ -266,6 +309,14 @@ function canViewLeaderboard() {
 function canUpdateWarningStatus() {
   if (!state.me) return false;
   return state.me.role === "ROOT_ADMIN" || state.me.role === "BRANCH_ADMIN" || state.me.role === "DEPT_LEADER";
+}
+
+function redirectToPlatformLogin() {
+  window.location.href = "/platform/login";
+}
+
+function goPlatform() {
+  window.location.href = "/platform/console";
 }
 
 function setActiveSection(id) {
@@ -295,44 +346,13 @@ async function openSection(id) {
   if (id === "warnings") await loadWarnings();
   if (id === "query") await loadQuery();
   if (id === "function-summary") await loadFunctionSummaryPage();
-  if (id === "system") await loadSystem();
   resizeCharts();
 }
 
-function setLoginVisible(visible) {
-  document.getElementById("loginView").classList.toggle("hidden", !visible);
-  document.getElementById("appView").classList.toggle("hidden", visible);
-}
-
-async function loadCaptcha() {
-  try {
-    const data = await api("/api/auth/captcha");
-    state.captchaId = data.captchaId;
-    document.getElementById("captchaChallenge").textContent = data.challenge;
-  } catch (e) {
-    showToast(e.message, true);
-  }
-}
-
-async function loginSubmit(e) {
-  e.preventDefault();
-  try {
-    const user = await api("/api/auth/login", {
-      method: "POST",
-      body: {
-        username: document.getElementById("username").value.trim(),
-        password: document.getElementById("password").value,
-        captchaId: state.captchaId,
-        captchaCode: document.getElementById("captchaCode").value.trim(),
-      },
-    });
-    state.me = user;
-    await afterLogin();
-    showToast("登录成功");
-  } catch (err) {
-    showToast(err.message, true);
-    await loadCaptcha();
-  }
+function setAppVisible(visible) {
+  const app = document.getElementById("appView");
+  if (!app) return;
+  app.classList.toggle("hidden", !visible);
 }
 
 async function logout() {
@@ -350,16 +370,16 @@ async function logout() {
   } finally {
     state.me = null;
     state.editingEventId = null;
-    setLoginVisible(true);
-    await loadCaptcha();
     if (btn) {
       btn.dataset.loading = "0";
       btn.disabled = false;
     }
+    redirectToPlatformLogin();
   }
 }
 
 window.logout = logout;
+window.goPlatform = goPlatform;
 
 function initCharts() {
   if (!window.echarts) {
@@ -482,6 +502,19 @@ function renderEventPie(data, chartId = "eventPie") {
     name: resolveEventLabelDisplay(i.label),
     value: Number(i.value),
   }));
+  if (seriesData.length === 0) {
+    chart.clear();
+    chart.setOption({
+      title: {
+        text: "暂无分布数据",
+        left: "center",
+        top: "middle",
+        textStyle: { color: "#94a3b8", fontSize: 14, fontWeight: 500 },
+      },
+      series: [],
+    }, { notMerge: true });
+    return;
+  }
   chart.setOption({
     tooltip: { trigger: "item" },
     legend: {
@@ -699,6 +732,7 @@ function collectDashboardDepts() {
   return [...new Set(
     (state.users || [])
       .filter(u => u.role !== "ROOT_ADMIN")
+      .filter(u => !isManagerUser(u))
       .map(u => (u.dept || "").trim())
       .filter(Boolean)
   )].sort(compareNaturalText);
@@ -707,7 +741,8 @@ function collectDashboardDepts() {
 function getDashboardUsersByDept(dept) {
   return (state.users || [])
     .filter(u => u.role !== "ROOT_ADMIN")
-    .filter(u => !dept || u.dept === dept)
+    .filter(u => !isManagerUser(u))
+    .filter(u => !dept || deptMatches(u.dept, dept))
     .sort((a, b) => compareNaturalText(a.name || "", b.name || ""));
 }
 
@@ -784,7 +819,12 @@ function updateTrendFilterOptions() {
       selectedDept = depts[0] || "";
     }
   } else {
-    selectedDept = state.me && state.me.dept ? state.me.dept : (depts[0] || "");
+    const meDept = state.me && state.me.dept ? String(state.me.dept).trim() : "";
+    if (meDept && depts.includes(meDept)) {
+      selectedDept = meDept;
+    } else {
+      selectedDept = depts[0] || meDept || "";
+    }
   }
   state.dashboard.selectedDept = selectedDept;
 
@@ -944,8 +984,8 @@ function applyNavigationPolicy() {
 }
 
 async function afterLogin() {
-  setLoginVisible(false);
-  document.getElementById("userName").textContent = `${state.me.name} (${roleCodeLabel(state.me.role)})`;
+  setAppVisible(true);
+  document.getElementById("userName").textContent = state.me.name || "-";
   applyNavigationPolicy();
   setActiveSection("dashboard");
   initCharts();
@@ -958,7 +998,7 @@ async function afterLogin() {
   applyUserFormPolicy();
   applyEventFormPermission();
   resetEventForm();
-  await Promise.all([loadDashboard(), loadEvents(), loadWarnings(), loadQuery(), loadSystem()]);
+  await Promise.allSettled([loadDashboard(), loadEvents(), loadWarnings(), loadQuery()]);
 }
 
 async function loadDashboard() {
@@ -987,27 +1027,64 @@ async function loadDashboard() {
       card.addEventListener("click", () => openSection(card.dataset.target));
     });
 
-    disposeUnusedCharts(["deptTrend", "eventPie", "behaviorDynamicsChart"]);
+    disposeUnusedCharts(["deptTrend", "eventPiePositive", "eventPieAlert", "behaviorDynamicsPositiveChart", "behaviorDynamicsAlertChart"]);
     updateTrendFilterOptions();
     updateLeaderboardFilterOptions();
+    updateDistributionFilterOptions();
     updateBehaviorFilterOptions();
 
     const dept = state.dashboard.selectedDept;
-    const pieQuery = dept ? `?dept=${encodeURIComponent(dept)}` : "";
+    const distributionParams = new URLSearchParams();
+    if (dept) distributionParams.set("dept", dept);
+    if (state.dashboard.distributionStart) distributionParams.set("start", state.dashboard.distributionStart);
+    if (state.dashboard.distributionEnd) distributionParams.set("end", state.dashboard.distributionEnd);
+    distributionParams.set("subject", "STAFF");
+    distributionParams.set("groupBy", "STYLE_SUMMARY");
+    const positivePieParams = new URLSearchParams(distributionParams.toString());
+    positivePieParams.set("eventNature", "POSITIVE");
+    const alertPieParams = new URLSearchParams(distributionParams.toString());
+    alertPieParams.set("eventNature", "ALERT");
     const behaviorParams = new URLSearchParams();
     if (state.dashboard.behaviorStart) behaviorParams.set("start", state.dashboard.behaviorStart);
     if (state.dashboard.behaviorEnd) behaviorParams.set("end", state.dashboard.behaviorEnd);
-    const behaviorDept = isRootAdmin() ? (state.dashboard.behaviorDept || "") : (state.me?.dept || "");
+    const behaviorDept = isRootAdmin()
+      ? (state.dashboard.behaviorDept || "")
+      : (state.dashboard.behaviorDept || state.dashboard.selectedDept || state.me?.dept || "");
     if (behaviorDept) behaviorParams.set("dept", behaviorDept);
-    const behaviorQuery = behaviorParams.toString() ? `?${behaviorParams.toString()}` : "";
-    const [trendSeries, pie, behaviorStats] = await Promise.all([
+    behaviorParams.set("subject", "STAFF");
+    const behaviorPositiveParams = new URLSearchParams(behaviorParams.toString());
+    behaviorPositiveParams.set("eventNature", "POSITIVE");
+    const behaviorAlertParams = new URLSearchParams(behaviorParams.toString());
+    behaviorAlertParams.set("eventNature", "ALERT");
+    const [trendSeries, positivePieRaw, alertPieRaw, behaviorPositiveStats, behaviorAlertStats] = await Promise.all([
       buildTrendSeries(),
-      api(`/api/analytics/event-distribution${pieQuery}`),
-      api(`/api/analytics/behavior-dynamics${behaviorQuery}`),
+      api(`/api/analytics/event-distribution?${positivePieParams.toString()}`),
+      api(`/api/analytics/event-distribution?${alertPieParams.toString()}`),
+      api(`/api/analytics/behavior-dynamics?${behaviorPositiveParams.toString()}`),
+      api(`/api/analytics/behavior-dynamics?${behaviorAlertParams.toString()}`),
     ]);
+    let positivePie = Array.isArray(positivePieRaw) ? positivePieRaw : [];
+    let alertPie = Array.isArray(alertPieRaw) ? alertPieRaw : [];
+    if ((positivePie.length + alertPie.length) === 0) {
+      const fallbackPositiveParams = new URLSearchParams(positivePieParams.toString());
+      const fallbackAlertParams = new URLSearchParams(alertPieParams.toString());
+      fallbackPositiveParams.delete("subject");
+      fallbackAlertParams.delete("subject");
+      const [fallbackPositive, fallbackAlert] = await Promise.all([
+        api(`/api/analytics/event-distribution?${fallbackPositiveParams.toString()}`),
+        api(`/api/analytics/event-distribution?${fallbackAlertParams.toString()}`),
+      ]);
+      if ((Array.isArray(fallbackPositive) && fallbackPositive.length > 0)
+        || (Array.isArray(fallbackAlert) && fallbackAlert.length > 0)) {
+        positivePie = Array.isArray(fallbackPositive) ? fallbackPositive : [];
+        alertPie = Array.isArray(fallbackAlert) ? fallbackAlert : [];
+      }
+    }
     renderTrend(trendSeries, "deptTrend");
-    renderEventPie(pie, "eventPie");
-    renderBehaviorDynamics(behaviorStats, "behaviorDynamicsChart");
+    renderEventPie(positivePie, "eventPiePositive");
+    renderEventPie(alertPie, "eventPieAlert");
+    renderBehaviorDynamics(behaviorPositiveStats, "behaviorDynamicsPositiveChart");
+    renderBehaviorDynamics(behaviorAlertStats, "behaviorDynamicsAlertChart");
     await loadLeaderboards();
     resizeCharts();
   } catch (e) {
@@ -1017,7 +1094,7 @@ async function loadDashboard() {
 
 function getManagerUsers() {
   return (state.users || [])
-    .filter(u => isManagerRole(u.role))
+    .filter(u => isManagerUser(u))
     .sort((a, b) => compareNaturalText(a.name || "", b.name || ""));
 }
 
@@ -1027,6 +1104,8 @@ function updateManagerFilterOptions() {
   const endEl = document.getElementById("managerEnd");
   const behaviorStartEl = document.getElementById("managerBehaviorStart");
   const behaviorEndEl = document.getElementById("managerBehaviorEnd");
+  const distributionStartEl = document.getElementById("managerDistributionStart");
+  const distributionEndEl = document.getElementById("managerDistributionEnd");
   const title = document.getElementById("managerTrendTitle");
   const resetBtn = document.getElementById("managerResetBtn");
   if (!userSelect || !startEl || !endEl || !title || !resetBtn) return;
@@ -1052,6 +1131,10 @@ function updateManagerFilterOptions() {
   endEl.value = state.manager.end;
   if (behaviorStartEl) behaviorStartEl.value = state.manager.start;
   if (behaviorEndEl) behaviorEndEl.value = state.manager.end;
+  if (!state.manager.distributionStart) state.manager.distributionStart = state.manager.start;
+  if (!state.manager.distributionEnd) state.manager.distributionEnd = state.manager.end;
+  if (distributionStartEl) distributionStartEl.value = state.manager.distributionStart;
+  if (distributionEndEl) distributionEndEl.value = state.manager.distributionEnd;
 
   const selectedUser = users.find(u => String(u.id) === String(state.manager.selectedUserId));
   if (selectedUser) {
@@ -1107,6 +1190,17 @@ function buildManagerAnalyticsParams() {
   if (state.manager.start) params.set("start", state.manager.start);
   if (state.manager.end) params.set("end", state.manager.end);
   if (state.manager.selectedUserId) params.set("userId", state.manager.selectedUserId);
+  return params;
+}
+
+function buildManagerDistributionParams(eventNature) {
+  const params = new URLSearchParams();
+  params.set("subject", "MANAGER");
+  if (state.manager.selectedUserId) params.set("userId", state.manager.selectedUserId);
+  if (state.manager.distributionStart) params.set("start", state.manager.distributionStart);
+  if (state.manager.distributionEnd) params.set("end", state.manager.distributionEnd);
+  params.set("groupBy", "STYLE_SUMMARY");
+  params.set("eventNature", eventNature);
   return params;
 }
 
@@ -1230,6 +1324,8 @@ function resetManagerEventForm() {
   if (submitBtn) submitBtn.textContent = "保存事件";
   const cancelBtn = document.getElementById("managerCancelEventEditBtn");
   if (cancelBtn) cancelBtn.style.display = "none";
+  const styleSummaryEl = document.getElementById("managerEventStyleSummaryExample");
+  if (styleSummaryEl) styleSummaryEl.value = "";
   fillManagerOwnerOptions();
   fillManagerCategoryOptions();
 }
@@ -1246,6 +1342,7 @@ async function submitManagerEvent(e) {
   const scoreDelta = Number(document.getElementById("managerEventScore").value);
   const occurredAt = document.getElementById("managerEventDate").value;
   const description = (document.getElementById("managerEventDesc").value || "").trim();
+  const styleSummaryExample = (document.getElementById("managerEventStyleSummaryExample").value || "").trim();
   const ruleId = document.getElementById("managerEventCategory").value
     ? Number(document.getElementById("managerEventCategory").value) : null;
 
@@ -1278,6 +1375,7 @@ async function submitManagerEvent(e) {
     scoreDelta,
     occurredAt,
     description,
+    styleSummaryExample,
   };
 
   const isEdit = state.editingManagerEventId !== null;
@@ -1320,7 +1418,9 @@ function renderManagerEventRows() {
       ? `<button type="button" onclick="editManagerEvent(${row.id})">编辑</button>
          <button type="button" onclick="deleteManagerEvent(${row.id})">删除</button>`
       : "-";
+    const checked = state.selectedManagerEventIds.has(Number(row.id)) ? "checked" : "";
     return `<tr>
+      <td><input type="checkbox" ${checked} onchange="toggleManagerEventSelection(${row.id}, this.checked)" /></td>
       <td>${row.id}</td>
       <td>${row.occurredAt || ""}</td>
       <td>${row.ownerName || ""}</td>
@@ -1328,10 +1428,35 @@ function renderManagerEventRows() {
       <td>${formatCategoryDisplay(row.categoryName || "未分类")}</td>
       <td>${row.scoreDelta ?? ""}</td>
       <td>${row.description || ""}</td>
+      <td>${row.styleSummaryExample || ""}</td>
       <td>${actions}</td>
     </tr>`;
   }).join("");
+  updateEventSelectAll("manager", rows);
 }
+
+function exportSelectedManagerEvents() {
+  const rows = applyEventListFilter(getManagerEventRows(), state.eventFilters.manager)
+    .filter(row => state.selectedManagerEventIds.has(Number(row.id)));
+  if (rows.length === 0) {
+    showToast("请先勾选要导出的事件", true);
+    return;
+  }
+  exportEventRowsToCsv(rows, "管理者事件导出.csv");
+  showToast(`已导出 ${rows.length} 条管理者事件`);
+}
+
+window.toggleManagerEventSelection = function toggleManagerEventSelection(eventId, checked) {
+  setEventSelected("manager", eventId, !!checked);
+  const rows = applyEventListFilter(getManagerEventRows(), state.eventFilters.manager);
+  updateEventSelectAll("manager", rows);
+};
+
+window.toggleManagerEventSelectAll = function toggleManagerEventSelectAll(checked) {
+  const rows = applyEventListFilter(getManagerEventRows(), state.eventFilters.manager);
+  rows.forEach(row => setEventSelected("manager", row.id, !!checked));
+  renderManagerEventRows();
+};
 
 function startEditManagerEvent(id) {
   const item = getManagerEventRows().find(event => Number(event.id) === Number(id));
@@ -1348,6 +1473,7 @@ function startEditManagerEvent(id) {
   document.getElementById("managerEventScore").value = item.scoreDelta ?? "";
   document.getElementById("managerEventDate").value = item.occurredAt || new Date().toISOString().slice(0, 10);
   document.getElementById("managerEventDesc").value = item.description || "";
+  document.getElementById("managerEventStyleSummaryExample").value = item.styleSummaryExample || firstRuleStyleSummaryExample(matchedRule);
   const submitBtn = document.getElementById("managerEventSubmitBtn");
   if (submitBtn) submitBtn.textContent = "保存修改";
   const cancelBtn = document.getElementById("managerCancelEventEditBtn");
@@ -1395,19 +1521,27 @@ async function loadManagerDynamics() {
   if (main) main.style.display = "block";
 
   await Promise.all([loadUsers(), loadEventRules(), loadEvents()]);
-  disposeUnusedCharts(["managerTrendChart", "managerCategoryPie", "managerBehaviorChart"]);
+  disposeUnusedCharts(["managerTrendChart", "managerCategoryPiePositive", "managerCategoryPieAlert", "managerBehaviorPositiveChart", "managerBehaviorAlertChart"]);
   updateManagerFilterOptions();
 
   const params = buildManagerAnalyticsParams();
-  const query = params.toString();
-  const [trendSeries, categoryStats, behaviorStats] = await Promise.all([
+  const behaviorParams = new URLSearchParams(params.toString());
+  const behaviorPositiveParams = new URLSearchParams(behaviorParams.toString());
+  behaviorPositiveParams.set("eventNature", "POSITIVE");
+  const behaviorAlertParams = new URLSearchParams(behaviorParams.toString());
+  behaviorAlertParams.set("eventNature", "ALERT");
+  const [trendSeries, positivePie, alertPie, behaviorPositiveStats, behaviorAlertStats] = await Promise.all([
     buildManagerTrendSeries(),
-    api(`/api/analytics/event-distribution?${query}`),
-    api(`/api/analytics/behavior-dynamics?${query}`),
+    api(`/api/analytics/event-distribution?${buildManagerDistributionParams("POSITIVE").toString()}`),
+    api(`/api/analytics/event-distribution?${buildManagerDistributionParams("ALERT").toString()}`),
+    api(`/api/analytics/behavior-dynamics?${behaviorPositiveParams.toString()}`),
+    api(`/api/analytics/behavior-dynamics?${behaviorAlertParams.toString()}`),
   ]);
   renderTrend(trendSeries, "managerTrendChart");
-  renderEventPie(categoryStats, "managerCategoryPie");
-  renderBehaviorDynamics(behaviorStats, "managerBehaviorChart");
+  renderEventPie(positivePie, "managerCategoryPiePositive");
+  renderEventPie(alertPie, "managerCategoryPieAlert");
+  renderBehaviorDynamics(behaviorPositiveStats, "managerBehaviorPositiveChart");
+  renderBehaviorDynamics(behaviorAlertStats, "managerBehaviorAlertChart");
   renderManagerSummaryCards(getManagerDynamicsRows());
   renderManagerLeaderboard();
   resizeCharts();
@@ -1461,6 +1595,22 @@ async function loadEventRules() {
   }
 }
 
+function updateDistributionFilterOptions() {
+  const startEl = document.getElementById("distributionStart");
+  const endEl = document.getElementById("distributionEnd");
+  if (!startEl || !endEl) return;
+
+  const today = new Date().toISOString().slice(0, 10);
+  if (!state.dashboard.distributionEnd) state.dashboard.distributionEnd = today;
+  if (!state.dashboard.distributionStart) {
+    const start = new Date();
+    start.setDate(start.getDate() - 30);
+    state.dashboard.distributionStart = start.toISOString().slice(0, 10);
+  }
+  startEl.value = state.dashboard.distributionStart;
+  endEl.value = state.dashboard.distributionEnd;
+}
+
 function updateBehaviorFilterOptions() {
   const startEl = document.getElementById("behaviorStart");
   const endEl = document.getElementById("behaviorEnd");
@@ -1487,13 +1637,17 @@ function updateBehaviorFilterOptions() {
     deptEl.disabled = false;
     deptEl.value = state.dashboard.behaviorDept || "";
   } else {
-    const myDept = state.me?.dept || "";
-    state.dashboard.behaviorDept = myDept;
-    deptEl.innerHTML = myDept
-      ? `<option value="${myDept}">${myDept}</option>`
+    const myDept = (state.me?.dept || "").trim();
+    const fallbackDept = depts.find(Boolean) || myDept;
+    const fixedDept = (state.dashboard.selectedDept && depts.includes(state.dashboard.selectedDept))
+      ? state.dashboard.selectedDept
+      : fallbackDept;
+    state.dashboard.behaviorDept = fixedDept || "";
+    deptEl.innerHTML = fixedDept
+      ? `<option value="${fixedDept}">${fixedDept}</option>`
       : '<option value="">全部科室</option>';
     deptEl.disabled = true;
-    deptEl.value = myDept;
+    deptEl.value = fixedDept || "";
   }
 
   startEl.value = state.dashboard.behaviorStart;
@@ -1577,15 +1731,7 @@ function buildCategoryMeta() {
 
 function fillOwnerOptions() {
   const select = document.getElementById("eventOwner");
-  const users = [...state.users]
-    .filter(u => u.role === "STAFF" && canEditTargetUser(u))
-    .sort((a, b) => {
-    const deptA = (a.dept || "").toString();
-    const deptB = (b.dept || "").toString();
-    const deptCmp = deptA.localeCompare(deptB, "zh-CN", { numeric: true, sensitivity: "base" });
-    if (deptCmp !== 0) return deptCmp;
-    return (a.name || "").toString().localeCompare((b.name || "").toString(), "zh-CN", { numeric: true, sensitivity: "base" });
-  });
+  const users = getManagedStaffUsers();
   if (select) {
     select.innerHTML = users.map(u => `<option value="${u.id}">${u.name}(${u.dept || "-"})</option>`).join("");
   }
@@ -1626,7 +1772,7 @@ function scoreRuleDeptFit(ruleDept, rowDept) {
   const ruleDeptValue = String(ruleDept || "").trim();
   const rowDeptValue = String(rowDept || "").trim();
   if (!ruleDeptValue) return 1;
-  return ruleDeptValue === rowDeptValue ? 2 : 0;
+  return deptMatches(ruleDeptValue, rowDeptValue) ? 2 : 0;
 }
 
 function inferRuleByCategoryText(row) {
@@ -1692,14 +1838,103 @@ function applyEventListFilter(rows, filterState) {
     if (start && String(row.occurredAt || "") < start) return false;
     if (end && String(row.occurredAt || "") > end) return false;
     if (!keyword) return true;
-    const text = `${row.ownerName || ""} ${row.categoryName || ""} ${row.description || ""} ${row.dept || ""}`;
+    const text = `${row.ownerName || ""} ${row.categoryName || ""} ${row.description || ""} ${row.styleSummaryExample || ""} ${row.dept || ""}`;
     return text.includes(keyword);
   });
 }
 
+function pruneEventSelections() {
+  const staffIds = new Set(getStaffEventRows(state.events).map(row => Number(row.id)).filter(id => Number.isFinite(id) && id > 0));
+  const managerIds = new Set(getManagerEventRows().map(row => Number(row.id)).filter(id => Number.isFinite(id) && id > 0));
+  state.selectedStaffEventIds = new Set([...state.selectedStaffEventIds].filter(id => staffIds.has(Number(id))));
+  state.selectedManagerEventIds = new Set([...state.selectedManagerEventIds].filter(id => managerIds.has(Number(id))));
+}
+
+function selectedEventSet(kind) {
+  return kind === "manager" ? state.selectedManagerEventIds : state.selectedStaffEventIds;
+}
+
+function setEventSelected(kind, eventId, checked) {
+  const id = Number(eventId || 0);
+  if (!Number.isFinite(id) || id <= 0) return;
+  const selected = selectedEventSet(kind);
+  if (checked) {
+    selected.add(id);
+  } else {
+    selected.delete(id);
+  }
+}
+
+function updateEventSelectAll(kind, rows) {
+  const checkboxId = kind === "manager" ? "managerEventSelectAll" : "staffEventSelectAll";
+  const checkbox = document.getElementById(checkboxId);
+  if (!checkbox) return;
+  const idList = (rows || []).map(row => Number(row.id)).filter(id => Number.isFinite(id) && id > 0);
+  const selected = selectedEventSet(kind);
+  const checkedCount = idList.filter(id => selected.has(id)).length;
+  checkbox.checked = idList.length > 0 && checkedCount === idList.length;
+  checkbox.indeterminate = checkedCount > 0 && checkedCount < idList.length;
+}
+
+function exportEventRowsToCsv(rows, fileName) {
+  const list = rows || [];
+  if (list.length === 0) {
+    showToast("没有可导出的事件", true);
+    return;
+  }
+  const dataRows = [
+    ["ID", "日期", "责任人", "科室", "事件性质", "分类", "分值", "描述", "作风总结实例"],
+    ...list.map(row => [
+      row.id ?? "",
+      row.occurredAt || "",
+      row.ownerName || "",
+      row.dept || "",
+      eventNatureLabel(getEventNatureByRow(row)),
+      formatCategoryDisplay(row.categoryName || "未分类"),
+      row.scoreDelta ?? "",
+      row.description || "",
+      row.styleSummaryExample || "",
+    ]),
+  ];
+  const csv = dataRows.map(line => line.map(value => `"${String(value ?? "").replace(/"/g, '""')}"`).join(",")).join("\r\n");
+  const blob = new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+function exportSelectedStaffEvents() {
+  const rows = applyEventListFilter(getStaffEventRows(state.events), state.eventFilters.staff)
+    .filter(row => state.selectedStaffEventIds.has(Number(row.id)));
+  if (rows.length === 0) {
+    showToast("请先勾选要导出的事件", true);
+    return;
+  }
+  exportEventRowsToCsv(rows, "一线事件导出.csv");
+  showToast(`已导出 ${rows.length} 条一线事件`);
+}
+
+window.toggleStaffEventSelection = function toggleStaffEventSelection(eventId, checked) {
+  setEventSelected("staff", eventId, !!checked);
+  const rows = applyEventListFilter(getStaffEventRows(state.events), state.eventFilters.staff);
+  updateEventSelectAll("staff", rows);
+};
+
+window.toggleStaffEventSelectAll = function toggleStaffEventSelectAll(checked) {
+  const rows = applyEventListFilter(getStaffEventRows(state.events), state.eventFilters.staff);
+  rows.forEach(row => setEventSelected("staff", row.id, !!checked));
+  renderStaffEventRows();
+};
+
 function renderStaffEventRows() {
   const rows = applyEventListFilter(getStaffEventRows(state.events), state.eventFilters.staff);
   renderEventRows(rows, "eventTable");
+  updateEventSelectAll("staff", rows);
 }
 
 function getSelectedOwnerDept() {
@@ -1716,7 +1951,27 @@ function normalizeEventNature(nature) {
 }
 
 function normalizeRuleDept(dept) {
-  return String(dept || "").trim();
+  const raw = String(dept || "").trim();
+  if (!raw) return "";
+  return raw
+    .replace(/\s+/g, "")
+    .replace(/[（(]/g, "")
+    .replace(/[）)]/g, "")
+    .replace(/党总支委员会/g, "党总支")
+    .replace(/党总支部/g, "党总支")
+    .replace(/党总支/g, "")
+    .replace(/党支部委员会/g, "党支部")
+    .replace(/党支部/g, "")
+    .replace(/支部/g, "")
+    .trim();
+}
+
+function deptMatches(leftDept, rightDept) {
+  const left = normalizeRuleDept(leftDept);
+  const right = normalizeRuleDept(rightDept);
+  if (!left || !right) return false;
+  if (left === right) return true;
+  return left.includes(right) || right.includes(left);
 }
 
 function getEventCategoryScope() {
@@ -1741,6 +1996,7 @@ function getRuleFormElements(formType) {
     scene: document.getElementById(isManager ? "managerEventSceneText" : "eventSceneText"),
     indicator: document.getElementById(isManager ? "managerEventIndicatorText" : "eventIndicatorText"),
     scoreHint: document.getElementById(isManager ? "managerEventScoreHint" : "eventScoreHint"),
+    styleSummary: document.getElementById(isManager ? "managerEventStyleSummaryExample" : "eventStyleSummaryExample"),
   };
 }
 
@@ -1792,14 +2048,14 @@ function getApplicableEventRules(scope, nature, ownerDept = "") {
     .filter(rule => {
       const ruleDept = normalizeRuleDept(rule.dept);
       if (!ruleDept) return true;
-      return !!targetDept && ruleDept === targetDept;
+      return !!targetDept && deptMatches(ruleDept, targetDept);
     })
     .sort((a, b) => {
       const deptA = normalizeRuleDept(a.dept);
       const deptB = normalizeRuleDept(b.dept);
       if (targetDept) {
-        const exactA = deptA === targetDept ? 1 : 0;
-        const exactB = deptB === targetDept ? 1 : 0;
+        const exactA = deptMatches(deptA, targetDept) ? 1 : 0;
+        const exactB = deptMatches(deptB, targetDept) ? 1 : 0;
         if (exactA !== exactB) return exactB - exactA;
       }
       const majorCmp = compareNaturalText(a.majorCategory || "", b.majorCategory || "");
@@ -1825,6 +2081,7 @@ function updateRuleHintFields(formType, rule) {
   if (refs.scene) refs.scene.value = rule?.sceneText || "";
   if (refs.indicator) refs.indicator.value = rule?.indicatorText || "";
   if (refs.scoreHint) refs.scoreHint.value = rule?.scoreHint || "";
+  if (refs.styleSummary) refs.styleSummary.value = firstRuleStyleSummaryExample(rule);
 }
 
 function populateRuleMajorOptions(formType, scope, selectedMajorKey = "", ownerDept = "", nature = "POSITIVE") {
@@ -1944,7 +2201,7 @@ function getCategoryIdByName(name) {
 
 function applyEventFormPermission() {
   const disabled = !canManageEvents();
-  ["eventOwner", "eventNature", "eventCategoryL1", "eventCategoryL2", "eventCategory", "eventScore", "eventDate", "eventDesc", "eventSubmitBtn", "importEventBtn"].forEach(id => {
+  ["eventOwner", "eventNature", "eventCategoryL1", "eventCategoryL2", "eventCategory", "eventScore", "eventDate", "eventDesc", "eventStyleSummaryExample", "eventSubmitBtn", "importEventBtn"].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.disabled = disabled;
   });
@@ -1970,6 +2227,8 @@ function resetEventForm() {
     natureEl.value = "POSITIVE";
   }
   document.getElementById("eventDate").value = new Date().toISOString().slice(0, 10);
+  const styleSummaryEl = document.getElementById("eventStyleSummaryExample");
+  if (styleSummaryEl) styleSummaryEl.value = "";
   fillCategoryOptions();
   document.getElementById("eventSubmitBtn").textContent = "保存事件";
   document.getElementById("cancelEventEditBtn").style.display = "none";
@@ -1989,6 +2248,7 @@ function startEditEvent(id) {
   document.getElementById("eventScore").value = item.scoreDelta ?? "";
   document.getElementById("eventDate").value = item.occurredAt || new Date().toISOString().slice(0, 10);
   document.getElementById("eventDesc").value = item.description || "";
+  document.getElementById("eventStyleSummaryExample").value = item.styleSummaryExample || firstRuleStyleSummaryExample(matchedRule);
   document.getElementById("eventSubmitBtn").textContent = "保存修改";
   document.getElementById("cancelEventEditBtn").style.display = "inline-flex";
   document.getElementById("data").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -2019,7 +2279,9 @@ function renderEventRows(rows, targetId = "eventTable") {
       ? `<button type="button" onclick="editEvent(${r.id})">编辑</button>
          <button type="button" onclick="deleteEvent(${r.id})">删除</button>`
       : "-";
+    const checked = state.selectedStaffEventIds.has(Number(r.id)) ? "checked" : "";
     return `<tr>
+      <td><input type="checkbox" ${checked} onchange="toggleStaffEventSelection(${r.id}, this.checked)" /></td>
       <td>${r.id}</td>
       <td>${r.occurredAt || ""}</td>
       <td>${r.ownerName || ""}</td>
@@ -2027,6 +2289,7 @@ function renderEventRows(rows, targetId = "eventTable") {
       <td>${formatCategoryDisplay(r.categoryName || "未分类")}</td>
       <td>${r.scoreDelta ?? ""}</td>
       <td>${r.description || ""}</td>
+      <td>${r.styleSummaryExample || ""}</td>
       <td>${actions}</td>
     </tr>`;
   }).join("");
@@ -2097,7 +2360,7 @@ function filterSummaryRows(rows) {
     const occurredAt = String(row.occurredAt || "");
     if (start && occurredAt < start) return false;
     if (end && occurredAt > end) return false;
-    if (targetDept && row.dept !== targetDept) return false;
+    if (targetDept && !deptMatches(row.dept, targetDept)) return false;
     return true;
   });
 }
@@ -2239,7 +2502,7 @@ async function activateBackdoorRootMode() {
     const payload = await apiRaw("/api/auth/backdoor-root", { method: "POST" });
     state.me = payload?.data || state.me;
     applyNavigationPolicy();
-    document.getElementById("userName").textContent = `${state.me.name} (${roleCodeLabel(state.me.role)})`;
+    document.getElementById("userName").textContent = state.me?.name || "-";
     await Promise.all([loadUsers(), loadEventRules()]);
     fillOwnerOptions();
     fillManagerOwnerOptions();
@@ -2325,6 +2588,7 @@ async function loadEvents() {
       await loadUsers();
     }
     state.events = await api("/api/events");
+    pruneEventSelections();
     syncEventFilterInputs();
     renderStaffEventRows();
     renderManagerEventRows();
@@ -2355,6 +2619,7 @@ async function submitEvent(e) {
   const scoreDelta = Number(document.getElementById("eventScore").value);
   const occurredAt = document.getElementById("eventDate").value;
   const description = (document.getElementById("eventDesc").value || "").trim();
+  const styleSummaryExample = (document.getElementById("eventStyleSummaryExample").value || "").trim();
 
   if (!Number.isFinite(ownerUserId) || ownerUserId <= 0) {
     showToast("请选择责任人", true);
@@ -2393,6 +2658,7 @@ async function submitEvent(e) {
     scoreDelta,
     occurredAt,
     description,
+    styleSummaryExample,
   };
 
   const isEdit = state.editingEventId !== null;
@@ -2429,24 +2695,30 @@ async function importEvents() {
 function downloadEventTemplate(scope = "STAFF") {
   const isManagerScope = String(scope || "").toUpperCase() === "MANAGER";
   const rows = [
-    ["描述", "量化值", "责任人账号", "日期(yyyy-MM-dd)", "事件性质(正面问题/苗头问题)", "序号1（大类目）", "序号2（小类目）"],
+    ["描述", "量化值", "责任人账号", "责任人姓名(可选)", "日期(yyyy-MM-dd)", "事件性质(正面问题/苗头问题)", "序号1（大类目）", "序号2（小类目）", "分类名称(可选)", "作风总结实例"],
     [
       isManagerScope ? "管理者主动推进整改落实" : "一线人员主动发现并处置风险",
       isManagerScope ? "4" : "3",
       isManagerScope ? "branch" : "staff",
+      isManagerScope ? "管理者甲" : "职员甲",
       "2026-04-01",
       "正面问题",
       "1",
       "1",
+      "",
+      isManagerScope ? "管理者带头整改并形成可复用经验" : "主动排查风险并形成班组复盘材料",
     ],
     [
       isManagerScope ? "管理者日常监督不到位" : "一线人员处置不及时",
       isManagerScope ? "-3" : "-2",
       isManagerScope ? "branch2" : "staff2",
+      isManagerScope ? "管理者乙" : "职员乙",
       "2026-04-02",
       "苗头问题",
       "2",
       "2",
+      "",
+      isManagerScope ? "督导不及时导致问题重复出现" : "处置滞后导致风险扩大",
     ],
   ];
   const csv = rows.map(line => line.map(value => `"${String(value).replace(/"/g, '""')}"`).join(",")).join("\r\n");
@@ -2722,7 +2994,6 @@ function renderUsers() {
         <td>${u.id}</td>
         <td>${u.username}</td>
         <td>${u.name}</td>
-        <td>${roleLabelDisplay(u.roleLabel, u.role)}</td>
         <td>${u.branch || ""}</td>
         <td>${u.dept || ""}</td>
         <td>${monthScore}</td>
@@ -2747,19 +3018,6 @@ window.editUser = async function editUser(id) {
   const password = window.prompt("密码（留空表示不修改）", "")
   if (password === null) return
 
-  const editableRoles = getEditableRolesForTarget(user)
-  const defaultRole = editableRoles.includes(user.role) ? user.role : (editableRoles[0] || "STAFF")
-  const roleHint = editableRoles.length > 0
-    ? editableRoles.map(code => `${code}(${roleCodeLabel(code)})`).join(" / ")
-    : "STAFF(普通员工)"
-  const roleInput = window.prompt(`角色（${roleHint}）`, defaultRole)
-  if (roleInput === null) return
-  const role = normalizeRoleCodeInput(roleInput)
-  if (!editableRoles.includes(role)) {
-    showToast("角色不在可编辑范围内", true)
-    return
-  }
-
   let branch = user.branch || ""
   let dept = user.dept || ""
   if (isRootAdmin()) {
@@ -2783,7 +3041,6 @@ window.editUser = async function editUser(id) {
     username: (username || "").trim(),
     name: (name || "").trim(),
     password: (password || "").trim(),
-    role,
     branch,
     dept,
     enabled,
@@ -2996,46 +3253,34 @@ async function importCategoryTemplate() {
 }
 
 function applyUserFormPolicy() {
-  const roleSelect = document.getElementById("newRole");
   const branchInput = document.getElementById("newBranch");
   const deptInput = document.getElementById("newDept");
   const createSubmitBtn = document.querySelector("#userForm .btn-primary");
-  if (!state.me) return;
+  if (!state.me || !branchInput || !deptInput) return;
+  const managedStaff = getManagedStaffUsers();
+  const defaultBranch = String(state.me.branch || managedStaff[0]?.branch || "").trim();
+  const defaultDept = String(state.me.dept || managedStaff[0]?.dept || "").trim();
 
   if (isDeptLeader()) {
-    roleSelect.innerHTML = `
-      <option value="STAFF">STAFF</option>
-    `;
-    branchInput.value = state.me.branch || "";
-    deptInput.value = state.me.dept || "";
+    branchInput.value = defaultBranch;
+    deptInput.value = defaultDept;
     branchInput.disabled = true;
     deptInput.disabled = true;
-    roleSelect.disabled = true;
     if (createSubmitBtn) createSubmitBtn.disabled = true;
     return;
   }
 
   if (isDeptAdmin()) {
-    roleSelect.innerHTML = `
-      <option value="STAFF">普通员工</option>
-      <option value="DEPT_LEADER">科室领导</option>
-    `;
-    branchInput.value = state.me.branch || "";
-    deptInput.value = state.me.dept || "";
+    branchInput.value = defaultBranch;
+    deptInput.value = defaultDept;
     branchInput.disabled = true;
     deptInput.disabled = true;
-    roleSelect.disabled = false;
     if (createSubmitBtn) createSubmitBtn.disabled = false;
   } else {
-    roleSelect.innerHTML = `
-      <option value="STAFF">普通员工</option>
-      <option value="DEPT_LEADER">科室领导</option>
-      <option value="BRANCH_ADMIN">科室管理员</option>
-      <option value="ROOT_ADMIN">党总支管理员</option>
-    `;
+    if (!String(branchInput.value || "").trim()) branchInput.value = defaultBranch;
+    if (!String(deptInput.value || "").trim()) deptInput.value = defaultDept;
     branchInput.disabled = false;
     deptInput.disabled = false;
-    roleSelect.disabled = false;
     if (createSubmitBtn) createSubmitBtn.disabled = false;
   }
 }
@@ -3046,14 +3291,15 @@ async function submitUser(e) {
     showToast("当前角色无权限", true);
     return;
   }
+  const passwordInput = String(document.getElementById("newPassword").value || "").trim();
   try {
     await api("/api/users", {
       method: "POST",
       body: {
         username: document.getElementById("newUsername").value.trim(),
-        password: document.getElementById("newPassword").value,
+        password: passwordInput || "123456",
         name: document.getElementById("newName").value.trim(),
-        role: document.getElementById("newRole").value,
+        role: "STAFF",
         branch: document.getElementById("newBranch").value.trim(),
         dept: document.getElementById("newDept").value.trim(),
       },
@@ -3204,22 +3450,46 @@ function renderEventRuleTable() {
     return Number(a.sort || 0) - Number(b.sort || 0);
   });
 
-  body.innerHTML = rows.map(item => `
-    <tr>
-      <td>${item.id}</td>
-      <td>${eventRuleNatureLabel(item.eventNature)}</td>
-      <td>${item.dept || "全局"}</td>
-      <td>${item.majorCategory || ""}</td>
-      <td>${item.minorCategory || ""}</td>
-      <td>${item.sceneText || ""}</td>
-      <td>${item.indicatorText || ""}</td>
-      <td>${item.scoreHint || ""}</td>
-      <td>
-        <button type="button" onclick="editEventRule(${item.id})">编辑</button>
-        <button type="button" onclick="deleteEventRule(${item.id})">删除</button>
-      </td>
-    </tr>
-  `).join("");
+  body.innerHTML = rows.map(item => {
+    const examples = getRuleStyleSummaryExamples(item);
+    const e1 = item.styleSummaryExample1 || examples[0] || "";
+    const e2 = item.styleSummaryExample2 || examples[1] || "";
+    const e3 = item.styleSummaryExample3 || examples[2] || "";
+    const e4 = item.styleSummaryExample4 || examples[3] || "";
+    return `
+      <tr class="${Number(item.id) === Number(state.editingEventRuleId) ? "event-rule-row-editing" : ""}">
+        <td>${item.id}</td>
+        <td>${eventRuleNatureLabel(item.eventNature)}</td>
+        <td>${item.dept || "全局"}</td>
+        <td>${item.majorCategory || ""}</td>
+        <td>${item.minorCategory || ""}</td>
+        <td>${item.sceneText || ""}</td>
+        <td>${item.indicatorText || ""}</td>
+        <td>${item.scoreHint || ""}</td>
+        <td>${e1}</td>
+        <td>${e2}</td>
+        <td>${e3}</td>
+        <td>${e4}</td>
+        <td>
+          <button type="button" onclick="editEventRule(${item.id})">编辑</button>
+          <button type="button" onclick="deleteEventRule(${item.id})">删除</button>
+        </td>
+      </tr>
+    `;
+  }).join("");
+}
+
+function renderEventRuleEditHint(item = null) {
+  const hint = document.getElementById("eventRuleEditHint");
+  if (!hint) return;
+  if (!item) {
+    hint.textContent = "";
+    return;
+  }
+  const major = String(item.majorCategory || "").trim() || "-";
+  const minor = String(item.minorCategory || "").trim() || "-";
+  const nature = eventRuleNatureLabel(item.eventNature);
+  hint.textContent = `正在编辑规则 #${item.id}（${nature} / ${major} / ${minor}）`;
 }
 
 function resetEventRuleForm() {
@@ -3233,6 +3503,7 @@ function resetEventRuleForm() {
   if (submitBtn) submitBtn.textContent = "保存规则";
   const cancelBtn = document.getElementById("eventRuleCancelEditBtn");
   if (cancelBtn) cancelBtn.style.display = "none";
+  renderEventRuleEditHint(null);
   applyEventRulePolicy();
 }
 
@@ -3251,12 +3522,19 @@ window.editEventRule = function editEventRule(id) {
   document.getElementById("eventRuleScene").value = item.sceneText || "";
   document.getElementById("eventRuleIndicator").value = item.indicatorText || "";
   document.getElementById("eventRuleScoreHint").value = item.scoreHint || "";
+  const styleExamples = getRuleStyleSummaryExamples(item);
+  document.getElementById("eventRuleStyleSummaryExample1").value = item.styleSummaryExample1 || styleExamples[0] || "";
+  document.getElementById("eventRuleStyleSummaryExample2").value = item.styleSummaryExample2 || styleExamples[1] || "";
+  document.getElementById("eventRuleStyleSummaryExample3").value = item.styleSummaryExample3 || styleExamples[2] || "";
+  document.getElementById("eventRuleStyleSummaryExample4").value = item.styleSummaryExample4 || styleExamples[3] || "";
   document.getElementById("eventRuleSort").value = item.sort || "";
   const submitBtn = document.getElementById("eventRuleSubmitBtn");
   if (submitBtn) submitBtn.textContent = "保存修改";
   const cancelBtn = document.getElementById("eventRuleCancelEditBtn");
   if (cancelBtn) cancelBtn.style.display = "inline-flex";
+  renderEventRuleEditHint(item);
   applyEventRulePolicy();
+  renderEventRuleTable();
   document.getElementById("event-rules").scrollIntoView({ behavior: "smooth", block: "start" });
 };
 
@@ -3290,16 +3568,32 @@ async function submitEventRule(e) {
     sceneText: (document.getElementById("eventRuleScene")?.value || "").trim(),
     indicatorText: (document.getElementById("eventRuleIndicator")?.value || "").trim(),
     scoreHint: (document.getElementById("eventRuleScoreHint")?.value || "").trim(),
+    styleSummaryExample1: (document.getElementById("eventRuleStyleSummaryExample1")?.value || "").trim(),
+    styleSummaryExample2: (document.getElementById("eventRuleStyleSummaryExample2")?.value || "").trim(),
+    styleSummaryExample3: (document.getElementById("eventRuleStyleSummaryExample3")?.value || "").trim(),
+    styleSummaryExample4: (document.getElementById("eventRuleStyleSummaryExample4")?.value || "").trim(),
     sort: Number(document.getElementById("eventRuleSort")?.value || 0),
     enabled: true,
   };
+  payload.styleSummaryExample = [
+    payload.styleSummaryExample1,
+    payload.styleSummaryExample2,
+    payload.styleSummaryExample3,
+    payload.styleSummaryExample4,
+  ].find(Boolean) || "";
   if (isDeptAdmin()) payload.dept = state.me?.dept || "";
   if (!payload.majorCategory || !payload.minorCategory) {
     showToast("请填写序号1和序号2", true);
     return;
   }
-  if (!payload.sceneText && !payload.indicatorText && !payload.scoreHint) {
-    showToast("请至少填写识别场景、考核指标、量化提示之一", true);
+  if (!payload.sceneText
+      && !payload.indicatorText
+      && !payload.scoreHint
+      && !payload.styleSummaryExample1
+      && !payload.styleSummaryExample2
+      && !payload.styleSummaryExample3
+      && !payload.styleSummaryExample4) {
+    showToast("请至少填写识别场景、考核指标、量化提示、作风总结示例1-4之一", true);
     return;
   }
   const isEdit = state.editingEventRuleId !== null;
@@ -3400,9 +3694,6 @@ async function loadSystem() {
 }
 
 function bindEvents() {
-  document.getElementById("refreshCaptcha").addEventListener("click", loadCaptcha);
-  document.getElementById("loginForm").addEventListener("submit", loginSubmit);
-
   document.querySelectorAll(".nav-btn").forEach(btn => {
     btn.addEventListener("click", () => openSection(btn.dataset.section));
   });
@@ -3462,6 +3753,16 @@ function bindEvents() {
   if (staffEventFilterResetBtn) {
     staffEventFilterResetBtn.addEventListener("click", resetStaffEventFilter);
   }
+  const exportStaffSelectedBtn = document.getElementById("exportStaffSelectedBtn");
+  if (exportStaffSelectedBtn) {
+    exportStaffSelectedBtn.addEventListener("click", exportSelectedStaffEvents);
+  }
+  const staffEventSelectAll = document.getElementById("staffEventSelectAll");
+  if (staffEventSelectAll) {
+    staffEventSelectAll.addEventListener("change", e => {
+      window.toggleStaffEventSelectAll(!!e.target.checked);
+    });
+  }
   const importCategoryTplBtn = document.getElementById("importCategoryTplBtn");
   if (importCategoryTplBtn) {
     importCategoryTplBtn.addEventListener("click", importCategoryTemplate);
@@ -3513,6 +3814,16 @@ function bindEvents() {
   if (managerEventFilterResetBtn) {
     managerEventFilterResetBtn.addEventListener("click", resetManagerEventFilter);
   }
+  const exportManagerSelectedBtn = document.getElementById("exportManagerSelectedBtn");
+  if (exportManagerSelectedBtn) {
+    exportManagerSelectedBtn.addEventListener("click", exportSelectedManagerEvents);
+  }
+  const managerEventSelectAll = document.getElementById("managerEventSelectAll");
+  if (managerEventSelectAll) {
+    managerEventSelectAll.addEventListener("change", e => {
+      window.toggleManagerEventSelectAll(!!e.target.checked);
+    });
+  }
   const managerUserSelect = document.getElementById("managerUserSelect");
   if (managerUserSelect) {
     managerUserSelect.addEventListener("change", async e => {
@@ -3558,6 +3869,26 @@ function bindEvents() {
   const managerBehaviorRefreshBtn = document.getElementById("managerBehaviorRefreshBtn");
   if (managerBehaviorRefreshBtn) {
     managerBehaviorRefreshBtn.addEventListener("click", async () => {
+      await loadManagerDynamics();
+    });
+  }
+  const managerDistributionStart = document.getElementById("managerDistributionStart");
+  if (managerDistributionStart) {
+    managerDistributionStart.addEventListener("change", async e => {
+      state.manager.distributionStart = e.target.value || "";
+      await loadManagerDynamics();
+    });
+  }
+  const managerDistributionEnd = document.getElementById("managerDistributionEnd");
+  if (managerDistributionEnd) {
+    managerDistributionEnd.addEventListener("change", async e => {
+      state.manager.distributionEnd = e.target.value || "";
+      await loadManagerDynamics();
+    });
+  }
+  const managerDistributionRefreshBtn = document.getElementById("managerDistributionRefreshBtn");
+  if (managerDistributionRefreshBtn) {
+    managerDistributionRefreshBtn.addEventListener("click", async () => {
       await loadManagerDynamics();
     });
   }
@@ -3629,6 +3960,27 @@ function bindEvents() {
     });
   }
 
+  const distributionStart = document.getElementById("distributionStart");
+  if (distributionStart) {
+    distributionStart.addEventListener("change", async e => {
+      state.dashboard.distributionStart = e.target.value || "";
+      await loadDashboard();
+    });
+  }
+  const distributionEnd = document.getElementById("distributionEnd");
+  if (distributionEnd) {
+    distributionEnd.addEventListener("change", async e => {
+      state.dashboard.distributionEnd = e.target.value || "";
+      await loadDashboard();
+    });
+  }
+  const distributionRefreshBtn = document.getElementById("distributionRefreshBtn");
+  if (distributionRefreshBtn) {
+    distributionRefreshBtn.addEventListener("click", async () => {
+      await loadDashboard();
+    });
+  }
+
   const behaviorStart = document.getElementById("behaviorStart");
   if (behaviorStart) {
     behaviorStart.addEventListener("change", async e => {
@@ -3669,9 +4021,18 @@ function bindEvents() {
     summaryDeptSelect.addEventListener("change", runFunctionSummary);
   }
 
-  document.getElementById("userForm").addEventListener("submit", submitUser);
-  document.getElementById("importUserBtn").addEventListener("click", importUsers);
-  document.getElementById("downloadUserTpl").addEventListener("click", () => window.open("/api/users/template"));
+  const userForm = document.getElementById("userForm");
+  if (userForm) {
+    userForm.addEventListener("submit", submitUser);
+  }
+  const importUserBtn = document.getElementById("importUserBtn");
+  if (importUserBtn) {
+    importUserBtn.addEventListener("click", importUsers);
+  }
+  const downloadUserTpl = document.getElementById("downloadUserTpl");
+  if (downloadUserTpl) {
+    downloadUserTpl.addEventListener("click", () => window.open("/api/users/template"));
+  }
   const resetMonthScoreBtn = document.getElementById("resetMonthScoreBtn");
   if (resetMonthScoreBtn) {
     resetMonthScoreBtn.addEventListener("click", resetMonthScores);
@@ -3726,14 +4087,19 @@ function bindEvents() {
 }
 
 async function bootstrap() {
+  setAppVisible(false);
   bindEvents();
-  await loadCaptcha();
-  const me = await getMe();
-  if (me) {
-    state.me = me;
-    await afterLogin();
-  } else {
-    setLoginVisible(true);
+  try {
+    const me = await getMe();
+    if (me) {
+      state.me = me;
+      await afterLogin();
+    } else {
+      redirectToPlatformLogin();
+    }
+  } catch (err) {
+    setAppVisible(true);
+    showToast(err && err.message ? err.message : "页面初始化失败，请刷新重试", true);
   }
 }
 

@@ -258,6 +258,27 @@ input:focus, select:focus {
   height: clamp(320px, 42vh, 500px);
   min-height: 320px;
 }
+.dual-pie-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+.pie-card {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+  background: #f8fbff;
+}
+.pie-card h4 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: #334155;
+}
+.pie-card .chart-box-pie {
+  min-height: 280px;
+  height: clamp(280px, 34vh, 420px);
+}
 .trend-filters {
   margin-bottom: 10px;
 }
@@ -437,6 +458,12 @@ tr:hover td { background: #f8fbff; }
   padding: 0 10px;
   margin-right: 6px;
 }
+#eventRuleMain table {
+  min-width: 1500px;
+}
+tr.event-rule-row-editing td {
+  background: #fff7ed;
+}
 
 .tag {
   display: inline-flex;
@@ -458,4 +485,5 @@ tr:hover td { background: #f8fbff; }
   .grid-form { grid-template-columns: 1fr; }
   .grid-form .col-2 { grid-column: span 1; }
   .panel-grid { grid-template-columns: 1fr; }
+  .dual-pie-grid { grid-template-columns: 1fr; }
 }

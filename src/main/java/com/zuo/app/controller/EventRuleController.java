@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/event-rules")
@@ -56,7 +57,7 @@ public class EventRuleController {
             HttpSession session
     ) {
         SessionUser login = access.requireLogin(session);
-        access.requireAnyRole(login, Role.ROOT_ADMIN, Role.BRANCH_ADMIN);
+        access.requireAnyRole(login, Role.ROOT_ADMIN, Role.BRANCH_ADMIN, Role.DEPT_LEADER);
 
         String normalizedScope = normalizeScopeOptional(ruleScope);
         String normalizedNature = normalizeNatureOptional(eventNature);
@@ -64,7 +65,7 @@ public class EventRuleController {
 
         List<EventRuleItem> list = store.listEventRules().stream()
                 .filter(Objects::nonNull)
-                .filter(item -> canManageRule(login, item))
+                .filter(item -> canViewRule(login, item))
                 .filter(item -> normalizedScope == null || normalizedScope.equals(item.ruleScope))
                 .filter(item -> normalizedNature == null || normalizedNature.equals(item.eventNature))
                 .filter(item -> normalizedDept == null || normalizedDept.equals(normalizeDept(item.dept)))
@@ -83,7 +84,7 @@ public class EventRuleController {
             HttpSession session
     ) {
         SessionUser login = access.requireLogin(session);
-        access.requireAnyRole(login, Role.ROOT_ADMIN, Role.BRANCH_ADMIN);
+        access.requireAnyRole(login, Role.ROOT_ADMIN, Role.BRANCH_ADMIN, Role.DEPT_LEADER);
 
         String normalizedScope = normalizeScopeRequired(ruleScope);
         String normalizedNature = normalizeNatureRequired(eventNature);
@@ -94,27 +95,31 @@ public class EventRuleController {
         }
         if (owner != null) {
             assertCanManageOwner(login, owner);
-            String ownerScope = owner.role == Role.BRANCH_ADMIN || owner.role == Role.DEPT_LEADER
-                    ? RULE_SCOPE_MANAGER
-                    : RULE_SCOPE_STAFF;
+            String ownerScope = access.isManagerSubject(owner) ? RULE_SCOPE_MANAGER : RULE_SCOPE_STAFF;
             if (!ownerScope.equals(normalizedScope)) {
                 throw new AppException(400, "Rule scope does not match owner role");
             }
         }
-        if (login.role == Role.BRANCH_ADMIN && !RULE_SCOPE_STAFF.equals(normalizedScope)) {
-            throw new AppException(403, "Branch admin can only use STAFF rules");
+        if (RULE_SCOPE_MANAGER.equals(normalizedScope) && !access.canManageManagerQuant(login)) {
+            throw new AppException(403, "Current account cannot use MANAGER rules");
         }
 
-        final String targetDept = login.role == Role.BRANCH_ADMIN
-                ? normalizeDept(login.dept)
-                : (owner != null ? normalizeDept(owner.dept) : normalizeDept(dept));
+        final String targetDept;
+        if (owner != null) {
+            targetDept = normalizeDept(owner.dept);
+        } else if (login.role == Role.ROOT_ADMIN) {
+            targetDept = normalizeDept(dept);
+        } else {
+            targetDept = resolveScopedManagerDept(login);
+        }
 
+        String viewerBranchDept = normalizeDept(login.branch);
         List<EventRuleItem> list = store.listEventRules().stream()
                 .filter(Objects::nonNull)
                 .filter(item -> item.enabled)
                 .filter(item -> normalizedScope.equals(normalizeScopeOptional(item.ruleScope)))
                 .filter(item -> normalizedNature.equals(normalizeNatureOptional(item.eventNature)))
-                .filter(item -> matchesDeptForUsage(item.dept, targetDept))
+                .filter(item -> matchesDeptForUsage(item.dept, targetDept, viewerBranchDept))
                 .map(this::copyRule)
                 .sorted(ruleComparator())
                 .toList();
@@ -136,6 +141,11 @@ public class EventRuleController {
         item.sceneText = req == null ? null : req.sceneText;
         item.indicatorText = req == null ? null : req.indicatorText;
         item.scoreHint = req == null ? null : req.scoreHint;
+        item.styleSummaryExample1 = req == null ? null : req.styleSummaryExample1;
+        item.styleSummaryExample2 = req == null ? null : req.styleSummaryExample2;
+        item.styleSummaryExample3 = req == null ? null : req.styleSummaryExample3;
+        item.styleSummaryExample4 = req == null ? null : req.styleSummaryExample4;
+        item.styleSummaryExample = req == null ? null : req.styleSummaryExample;
         item.sort = req == null ? 0 : req.sort;
         item.enabled = req == null || req.enabled;
 
@@ -173,6 +183,11 @@ public class EventRuleController {
         item.sceneText = req.sceneText;
         item.indicatorText = req.indicatorText;
         item.scoreHint = req.scoreHint;
+        item.styleSummaryExample1 = req.styleSummaryExample1;
+        item.styleSummaryExample2 = req.styleSummaryExample2;
+        item.styleSummaryExample3 = req.styleSummaryExample3;
+        item.styleSummaryExample4 = req.styleSummaryExample4;
+        item.styleSummaryExample = req.styleSummaryExample;
         item.sort = req.sort <= 0 ? current.sort : req.sort;
         item.enabled = req.enabled;
 
@@ -218,6 +233,9 @@ public class EventRuleController {
             }
             normalizedDept = normalizeDept(login.dept);
         }
+        if (RULE_SCOPE_MANAGER.equals(normalizedScope) && !access.canManageManagerQuant(login)) {
+            throw new AppException(403, "Current account cannot import MANAGER rules");
+        }
 
         List<ExcelUtil.EventRuleTemplateRow> rows = ExcelUtil.readEventRules(file);
         store.clearEventRules(normalizedScope, normalizedNature, normalizedDept);
@@ -231,7 +249,13 @@ public class EventRuleController {
                 skipped++;
                 continue;
             }
-            if (!StringUtils.hasText(row.sceneText) && !StringUtils.hasText(row.indicatorText) && !StringUtils.hasText(row.scoreHint)) {
+            if (!StringUtils.hasText(row.sceneText)
+                    && !StringUtils.hasText(row.indicatorText)
+                    && !StringUtils.hasText(row.scoreHint)
+                    && !StringUtils.hasText(row.styleSummaryExample1)
+                    && !StringUtils.hasText(row.styleSummaryExample2)
+                    && !StringUtils.hasText(row.styleSummaryExample3)
+                    && !StringUtils.hasText(row.styleSummaryExample4)) {
                 skipped++;
                 continue;
             }
@@ -241,7 +265,11 @@ public class EventRuleController {
                     row.minorCategory.trim(),
                     row.sceneText == null ? "" : row.sceneText.trim(),
                     row.indicatorText == null ? "" : row.indicatorText.trim(),
-                    row.scoreHint == null ? "" : row.scoreHint.trim());
+                    row.scoreHint == null ? "" : row.scoreHint.trim(),
+                    row.styleSummaryExample1 == null ? "" : row.styleSummaryExample1.trim(),
+                    row.styleSummaryExample2 == null ? "" : row.styleSummaryExample2.trim(),
+                    row.styleSummaryExample3 == null ? "" : row.styleSummaryExample3.trim(),
+                    row.styleSummaryExample4 == null ? "" : row.styleSummaryExample4.trim());
             if (!uniqueKeys.add(key)) {
                 skipped++;
                 continue;
@@ -257,6 +285,10 @@ public class EventRuleController {
             item.sceneText = row.sceneText == null ? "" : row.sceneText.trim();
             item.indicatorText = row.indicatorText == null ? "" : row.indicatorText.trim();
             item.scoreHint = row.scoreHint == null ? "" : row.scoreHint.trim();
+            item.styleSummaryExample1 = row.styleSummaryExample1 == null ? "" : row.styleSummaryExample1.trim();
+            item.styleSummaryExample2 = row.styleSummaryExample2 == null ? "" : row.styleSummaryExample2.trim();
+            item.styleSummaryExample3 = row.styleSummaryExample3 == null ? "" : row.styleSummaryExample3.trim();
+            item.styleSummaryExample4 = row.styleSummaryExample4 == null ? "" : row.styleSummaryExample4.trim();
             item.sort = sortNo++;
             item.enabled = true;
             normalizeForSave(item, login);
@@ -279,11 +311,20 @@ public class EventRuleController {
         item.eventNature = normalizeNatureRequired(item.eventNature);
         item.dept = normalizeDept(item.dept);
 
-        if (login.role == Role.BRANCH_ADMIN) {
+        if (login.role == Role.ROOT_ADMIN) {
+            item.dept = null;
+        } else if (login.role == Role.BRANCH_ADMIN || login.role == Role.DEPT_LEADER) {
             if (!RULE_SCOPE_STAFF.equals(item.ruleScope)) {
-                throw new AppException(403, "Branch admin can only manage STAFF rules");
+                throw new AppException(403, "Scoped manager can only manage STAFF rules");
             }
-            item.dept = normalizeDept(login.dept);
+            String scopedDept = resolveScopedManagerDept(login);
+            if (!StringUtils.hasText(scopedDept)) {
+                throw new AppException(400, "No manageable staff department found");
+            }
+            item.dept = scopedDept;
+        }
+        if (RULE_SCOPE_MANAGER.equals(item.ruleScope) && !access.canManageManagerQuant(login)) {
+            throw new AppException(403, "Current account cannot manage MANAGER rules");
         }
 
         item.majorCategory = normalizeRequiredText(item.majorCategory, "majorCategory");
@@ -291,12 +332,51 @@ public class EventRuleController {
         item.sceneText = normalizeOptionalText(item.sceneText, 500);
         item.indicatorText = normalizeOptionalText(item.indicatorText, 500);
         item.scoreHint = normalizeOptionalText(item.scoreHint, 200);
-        if (!StringUtils.hasText(item.sceneText) && !StringUtils.hasText(item.indicatorText) && !StringUtils.hasText(item.scoreHint)) {
-            throw new AppException(400, "At least one of sceneText, indicatorText, scoreHint is required");
+        item.styleSummaryExample1 = normalizeOptionalText(item.styleSummaryExample1, 500);
+        item.styleSummaryExample2 = normalizeOptionalText(item.styleSummaryExample2, 500);
+        item.styleSummaryExample3 = normalizeOptionalText(item.styleSummaryExample3, 500);
+        item.styleSummaryExample4 = normalizeOptionalText(item.styleSummaryExample4, 500);
+        item.styleSummaryExample = normalizeOptionalText(item.styleSummaryExample, 500);
+        if (!hasAnyStyleSummary(item) && StringUtils.hasText(item.styleSummaryExample)) {
+            item.styleSummaryExample1 = item.styleSummaryExample;
+        }
+        item.styleSummaryExample = firstNonBlank(
+                item.styleSummaryExample1,
+                item.styleSummaryExample2,
+                item.styleSummaryExample3,
+                item.styleSummaryExample4
+        );
+        if (!StringUtils.hasText(item.sceneText)
+                && !StringUtils.hasText(item.indicatorText)
+                && !StringUtils.hasText(item.scoreHint)
+                && !hasAnyStyleSummary(item)) {
+            throw new AppException(400, "At least one of sceneText, indicatorText, scoreHint, styleSummaryExample1~4 is required");
         }
         if (item.sort <= 0) {
             item.sort = 1;
         }
+    }
+
+    private boolean hasAnyStyleSummary(EventRuleItem item) {
+        if (item == null) {
+            return false;
+        }
+        return StringUtils.hasText(item.styleSummaryExample1)
+                || StringUtils.hasText(item.styleSummaryExample2)
+                || StringUtils.hasText(item.styleSummaryExample3)
+                || StringUtils.hasText(item.styleSummaryExample4);
+    }
+
+    private String firstNonBlank(String... values) {
+        if (values == null) {
+            return "";
+        }
+        for (String value : values) {
+            if (StringUtils.hasText(value)) {
+                return value.trim();
+            }
+        }
+        return "";
     }
 
     private int nextSort(String ruleScope, String eventNature, String dept) {
@@ -384,23 +464,51 @@ public class EventRuleController {
         return null;
     }
 
-    private boolean canManageRule(SessionUser login, EventRuleItem item) {
+    private boolean canViewRule(SessionUser login, EventRuleItem item) {
         if (login.role == Role.ROOT_ADMIN) {
             return true;
         }
-        if (login.role == Role.BRANCH_ADMIN) {
-            return RULE_SCOPE_STAFF.equals(normalizeScopeOptional(item.ruleScope))
-                    && Objects.equals(normalizeDept(item.dept), normalizeDept(login.dept));
+        if (login.role == Role.BRANCH_ADMIN || login.role == Role.DEPT_LEADER) {
+            if (!RULE_SCOPE_STAFF.equals(normalizeScopeOptional(item.ruleScope))) {
+                return false;
+            }
+            String dept = normalizeDept(item.dept);
+            if (!StringUtils.hasText(dept)) {
+                return true;
+            }
+            if (listManageableStaffDepts(login).contains(dept)) {
+                return true;
+            }
+            String viewerBranchDept = normalizeDept(login.branch);
+            return StringUtils.hasText(viewerBranchDept) && viewerBranchDept.equals(dept);
         }
         return false;
     }
 
-    private boolean matchesDeptForUsage(String ruleDept, String targetDept) {
+    private boolean canManageRule(SessionUser login, EventRuleItem item) {
+        if (login.role == Role.ROOT_ADMIN) {
+            return true;
+        }
+        if (login.role == Role.BRANCH_ADMIN || login.role == Role.DEPT_LEADER) {
+            if (!RULE_SCOPE_STAFF.equals(normalizeScopeOptional(item.ruleScope))) {
+                return false;
+            }
+            String dept = normalizeDept(item.dept);
+            return StringUtils.hasText(dept) && listManageableStaffDepts(login).contains(dept);
+        }
+        return false;
+    }
+
+    private boolean matchesDeptForUsage(String ruleDept, String targetDept, String viewerBranchDept) {
         String normalizedRuleDept = normalizeDept(ruleDept);
         if (!StringUtils.hasText(targetDept)) {
-            return normalizedRuleDept == null;
+            return normalizedRuleDept == null
+                    || (StringUtils.hasText(viewerBranchDept) && viewerBranchDept.equals(normalizedRuleDept));
         }
-        return normalizedRuleDept == null || normalizedRuleDept.equals(targetDept);
+        if (normalizedRuleDept == null || normalizedRuleDept.equals(targetDept)) {
+            return true;
+        }
+        return StringUtils.hasText(viewerBranchDept) && viewerBranchDept.equals(normalizedRuleDept);
     }
 
     private Comparator<EventRuleItem> ruleComparator() {
@@ -425,27 +533,42 @@ public class EventRuleController {
         target.sceneText = source.sceneText;
         target.indicatorText = source.indicatorText;
         target.scoreHint = source.scoreHint;
+        target.styleSummaryExample1 = source.styleSummaryExample1;
+        target.styleSummaryExample2 = source.styleSummaryExample2;
+        target.styleSummaryExample3 = source.styleSummaryExample3;
+        target.styleSummaryExample4 = source.styleSummaryExample4;
+        target.styleSummaryExample = source.styleSummaryExample;
         target.sort = source.sort;
         target.enabled = source.enabled;
         return target;
     }
 
     private void assertCanManageOwner(SessionUser login, UserAccount owner) {
-        if (login.role == Role.ROOT_ADMIN) {
-            if (owner.role == Role.ROOT_ADMIN) {
-                throw new AppException(403, "Root admin cannot manage root admin events");
-            }
-            return;
-        }
-        if (login.role == Role.BRANCH_ADMIN) {
-            if (!Objects.equals(normalizeDept(login.dept), normalizeDept(owner.dept))) {
-                throw new AppException(403, "Branch admin can only manage current department");
-            }
-            if (owner.role != Role.STAFF) {
-                throw new AppException(403, "Branch admin can only manage staff");
-            }
+        if (access.canManageUser(login, owner)) {
             return;
         }
         throw new AppException(403, "No permission");
+    }
+
+    private String resolveScopedManagerDept(SessionUser login) {
+        Set<String> deptSet = listManageableStaffDepts(login);
+        if (deptSet.isEmpty()) {
+            return null;
+        }
+        String loginDept = normalizeDept(login.dept);
+        if (StringUtils.hasText(loginDept) && deptSet.contains(loginDept)) {
+            return loginDept;
+        }
+        return deptSet.stream().sorted().findFirst().orElse(null);
+    }
+
+    private Set<String> listManageableStaffDepts(SessionUser login) {
+        return store.listUsers().stream()
+                .filter(Objects::nonNull)
+                .filter(user -> !access.isManagerSubject(user))
+                .filter(user -> access.canViewUser(login, user))
+                .map(user -> normalizeDept(user.dept))
+                .filter(StringUtils::hasText)
+                .collect(Collectors.toSet());
     }
 }

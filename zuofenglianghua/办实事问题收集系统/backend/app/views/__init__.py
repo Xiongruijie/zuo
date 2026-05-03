@@ -1,1 +1,0 @@
-from app.views import auth, main, admin, profile

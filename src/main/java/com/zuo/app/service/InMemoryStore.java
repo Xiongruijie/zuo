@@ -122,21 +122,34 @@ public class InMemoryStore {
     }
 
     public UserAccount findUserByUsername(String username) {
+        if (username == null) {
+            return null;
+        }
+        String normalized = username.trim();
         if (demoMode) {
-            return demoUsers.values().stream().filter(u -> u.username.equals(username)).findFirst().orElse(null);
+            return demoUsers.values().stream()
+                    .filter(u -> u != null && u.username != null && u.username.equalsIgnoreCase(normalized))
+                    .findFirst()
+                    .orElse(null);
         }
         return queryOne("""
                 select id, username, password, name, role, branch_name, dept_name, enabled
                 from sys_user
-                where username = ?
-                """, userMapper(), username);
+                where upper(username) = upper(?)
+                order by case when username = ? then 0 else 1 end, id
+                limit 1
+                """, userMapper(), normalized, normalized);
     }
 
     public boolean existsUsername(String username) {
-        if (demoMode) {
-            return demoUsers.values().stream().anyMatch(u -> u.username.equals(username));
+        if (username == null) {
+            return false;
         }
-        Integer count = jdbc.queryForObject("select count(1) from sys_user where username = ?", Integer.class, username);
+        String normalized = username.trim();
+        if (demoMode) {
+            return demoUsers.values().stream().anyMatch(u -> u != null && u.username != null && u.username.equalsIgnoreCase(normalized));
+        }
+        Integer count = jdbc.queryForObject("select count(1) from sys_user where upper(username) = upper(?)", Integer.class, normalized);
         return count != null && count > 0;
     }
 
@@ -309,7 +322,7 @@ public class InMemoryStore {
         }
         return jdbc.query("""
                 select id, description, score_delta, owner_user_id, owner_name, owner_username,
-                       branch_name, dept_name, category_id, category_name, event_type, occurred_at, responsibility
+                       branch_name, dept_name, category_id, category_name, event_type, occurred_at, responsibility, style_summary_example
                 from style_event
                 order by occurred_at desc, id desc
                 """, eventMapper());
@@ -321,7 +334,7 @@ public class InMemoryStore {
         }
         return queryOne("""
                 select id, description, score_delta, owner_user_id, owner_name, owner_username,
-                       branch_name, dept_name, category_id, category_name, event_type, occurred_at, responsibility
+                       branch_name, dept_name, category_id, category_name, event_type, occurred_at, responsibility, style_summary_example
                 from style_event
                 where id = ?
                 """, eventMapper(), id);
@@ -341,8 +354,8 @@ public class InMemoryStore {
             jdbc.update(connection -> {
                 PreparedStatement ps = connection.prepareStatement("""
                         insert into style_event(description, score_delta, owner_user_id, owner_name, owner_username,
-                                                branch_name, dept_name, category_id, category_name, event_type, occurred_at, responsibility)
-                        values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                                branch_name, dept_name, category_id, category_name, event_type, occurred_at, responsibility, style_summary_example)
+                        values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """, Statement.RETURN_GENERATED_KEYS);
                 bindEvent(ps, event);
                 return ps;
@@ -354,11 +367,11 @@ public class InMemoryStore {
         jdbc.update("""
                         update style_event
                         set description = ?, score_delta = ?, owner_user_id = ?, owner_name = ?, owner_username = ?,
-                            branch_name = ?, dept_name = ?, category_id = ?, category_name = ?, event_type = ?, occurred_at = ?, responsibility = ?
+                            branch_name = ?, dept_name = ?, category_id = ?, category_name = ?, event_type = ?, occurred_at = ?, responsibility = ?, style_summary_example = ?
                         where id = ?
                         """, ps -> {
             bindEvent(ps, event);
-            ps.setLong(13, event.id);
+            ps.setLong(14, event.id);
         });
         return event;
     }
@@ -384,22 +397,32 @@ public class InMemoryStore {
         }
         return jdbc.query("""
                 select id, rule_scope, event_nature, dept_name, major_category, minor_category,
-                       scene_text, indicator_text, score_hint, sort_no, enabled
+                       scene_text, indicator_text, score_hint,
+                       style_summary_example_1, style_summary_example_2, style_summary_example_3, style_summary_example_4,
+                       style_summary_example, sort_no, enabled
                 from (
                   select id, 'STAFF' as rule_scope, 'POSITIVE' as event_nature, dept_name, major_category, minor_category,
-                         scene_text, indicator_text, score_hint, sort_no, enabled
+                         scene_text, indicator_text, score_hint,
+                         style_summary_example_1, style_summary_example_2, style_summary_example_3, style_summary_example_4,
+                         style_summary_example, sort_no, enabled
                   from event_rule_staff_positive
                   union all
                   select id, 'STAFF' as rule_scope, 'ALERT' as event_nature, dept_name, major_category, minor_category,
-                         scene_text, indicator_text, score_hint, sort_no, enabled
+                         scene_text, indicator_text, score_hint,
+                         style_summary_example_1, style_summary_example_2, style_summary_example_3, style_summary_example_4,
+                         style_summary_example, sort_no, enabled
                   from event_rule_staff_alert
                   union all
                   select id, 'MANAGER' as rule_scope, 'POSITIVE' as event_nature, dept_name, major_category, minor_category,
-                         scene_text, indicator_text, score_hint, sort_no, enabled
+                         scene_text, indicator_text, score_hint,
+                         style_summary_example_1, style_summary_example_2, style_summary_example_3, style_summary_example_4,
+                         style_summary_example, sort_no, enabled
                   from event_rule_manager_positive
                   union all
                   select id, 'MANAGER' as rule_scope, 'ALERT' as event_nature, dept_name, major_category, minor_category,
-                         scene_text, indicator_text, score_hint, sort_no, enabled
+                         scene_text, indicator_text, score_hint,
+                         style_summary_example_1, style_summary_example_2, style_summary_example_3, style_summary_example_4,
+                         style_summary_example, sort_no, enabled
                   from event_rule_manager_alert
                 ) all_rules
                 order by rule_scope, event_nature, dept_name, sort_no, id
@@ -415,22 +438,32 @@ public class InMemoryStore {
         }
         return queryOne("""
                 select id, rule_scope, event_nature, dept_name, major_category, minor_category,
-                       scene_text, indicator_text, score_hint, sort_no, enabled
+                       scene_text, indicator_text, score_hint,
+                       style_summary_example_1, style_summary_example_2, style_summary_example_3, style_summary_example_4,
+                       style_summary_example, sort_no, enabled
                 from (
                   select id, 'STAFF' as rule_scope, 'POSITIVE' as event_nature, dept_name, major_category, minor_category,
-                         scene_text, indicator_text, score_hint, sort_no, enabled
+                         scene_text, indicator_text, score_hint,
+                         style_summary_example_1, style_summary_example_2, style_summary_example_3, style_summary_example_4,
+                         style_summary_example, sort_no, enabled
                   from event_rule_staff_positive where id = ?
                   union all
                   select id, 'STAFF' as rule_scope, 'ALERT' as event_nature, dept_name, major_category, minor_category,
-                         scene_text, indicator_text, score_hint, sort_no, enabled
+                         scene_text, indicator_text, score_hint,
+                         style_summary_example_1, style_summary_example_2, style_summary_example_3, style_summary_example_4,
+                         style_summary_example, sort_no, enabled
                   from event_rule_staff_alert where id = ?
                   union all
                   select id, 'MANAGER' as rule_scope, 'POSITIVE' as event_nature, dept_name, major_category, minor_category,
-                         scene_text, indicator_text, score_hint, sort_no, enabled
+                         scene_text, indicator_text, score_hint,
+                         style_summary_example_1, style_summary_example_2, style_summary_example_3, style_summary_example_4,
+                         style_summary_example, sort_no, enabled
                   from event_rule_manager_positive where id = ?
                   union all
                   select id, 'MANAGER' as rule_scope, 'ALERT' as event_nature, dept_name, major_category, minor_category,
-                         scene_text, indicator_text, score_hint, sort_no, enabled
+                         scene_text, indicator_text, score_hint,
+                         style_summary_example_1, style_summary_example_2, style_summary_example_3, style_summary_example_4,
+                         style_summary_example, sort_no, enabled
                   from event_rule_manager_alert where id = ?
                 ) all_rules
                 limit 1
@@ -450,8 +483,10 @@ public class InMemoryStore {
         if (item.id == null) {
             item.id = nextEventRuleId();
             String sql = "insert into " + targetTable + """
-                    (id, dept_name, major_category, minor_category, scene_text, indicator_text, score_hint, sort_no, enabled)
-                    values (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    (id, dept_name, major_category, minor_category, scene_text, indicator_text, score_hint,
+                     style_summary_example_1, style_summary_example_2, style_summary_example_3, style_summary_example_4, style_summary_example,
+                     sort_no, enabled)
+                    values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """;
             jdbc.update(connection -> {
                 PreparedStatement ps = connection.prepareStatement(sql);
@@ -464,8 +499,10 @@ public class InMemoryStore {
         String sourceTable = findEventRuleTableById(item.id);
         if (sourceTable == null) {
             String sql = "insert into " + targetTable + """
-                    (id, dept_name, major_category, minor_category, scene_text, indicator_text, score_hint, sort_no, enabled)
-                    values (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    (id, dept_name, major_category, minor_category, scene_text, indicator_text, score_hint,
+                     style_summary_example_1, style_summary_example_2, style_summary_example_3, style_summary_example_4, style_summary_example,
+                     sort_no, enabled)
+                    values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """;
             jdbc.update(connection -> {
                 PreparedStatement ps = connection.prepareStatement(sql);
@@ -478,8 +515,10 @@ public class InMemoryStore {
         if (!sourceTable.equals(targetTable)) {
             jdbc.update("delete from " + sourceTable + " where id = ?", item.id);
             String sql = "insert into " + targetTable + """
-                    (id, dept_name, major_category, minor_category, scene_text, indicator_text, score_hint, sort_no, enabled)
-                    values (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    (id, dept_name, major_category, minor_category, scene_text, indicator_text, score_hint,
+                     style_summary_example_1, style_summary_example_2, style_summary_example_3, style_summary_example_4, style_summary_example,
+                     sort_no, enabled)
+                    values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """;
             jdbc.update(connection -> {
                 PreparedStatement ps = connection.prepareStatement(sql);
@@ -491,12 +530,13 @@ public class InMemoryStore {
 
         String updateSql = "update " + targetTable + """
                 set dept_name = ?, major_category = ?, minor_category = ?, scene_text = ?, indicator_text = ?,
-                    score_hint = ?, sort_no = ?, enabled = ?
+                    score_hint = ?, style_summary_example_1 = ?, style_summary_example_2 = ?, style_summary_example_3 = ?,
+                    style_summary_example_4 = ?, style_summary_example = ?, sort_no = ?, enabled = ?
                 where id = ?
                 """;
         jdbc.update(updateSql, ps -> {
             bindEventRuleUpdate(ps, item);
-            ps.setLong(9, item.id);
+            ps.setLong(14, item.id);
         });
         return item;
     }
@@ -746,6 +786,7 @@ public class InMemoryStore {
             Date occurred = rs.getDate("occurred_at");
             event.occurredAt = occurred == null ? LocalDate.now() : occurred.toLocalDate();
             event.responsibility = rs.getString("responsibility");
+            event.styleSummaryExample = rs.getString("style_summary_example");
             return event;
         };
     }
@@ -778,6 +819,17 @@ public class InMemoryStore {
             item.sceneText = rs.getString("scene_text");
             item.indicatorText = rs.getString("indicator_text");
             item.scoreHint = rs.getString("score_hint");
+            item.styleSummaryExample1 = rs.getString("style_summary_example_1");
+            item.styleSummaryExample2 = rs.getString("style_summary_example_2");
+            item.styleSummaryExample3 = rs.getString("style_summary_example_3");
+            item.styleSummaryExample4 = rs.getString("style_summary_example_4");
+            item.styleSummaryExample = firstNonBlank(
+                    item.styleSummaryExample1,
+                    item.styleSummaryExample2,
+                    item.styleSummaryExample3,
+                    item.styleSummaryExample4,
+                    rs.getString("style_summary_example")
+            );
             item.sort = rs.getInt("sort_no");
             item.enabled = rs.getBoolean("enabled");
             return item;
@@ -805,6 +857,27 @@ public class InMemoryStore {
         createEventRuleTable(RULE_TABLE_STAFF_ALERT);
         createEventRuleTable(RULE_TABLE_MANAGER_POSITIVE);
         createEventRuleTable(RULE_TABLE_MANAGER_ALERT);
+        ensureColumnExists("style_event", "style_summary_example", "alter table style_event add column style_summary_example varchar(500) null");
+        ensureColumnExists(RULE_TABLE_STAFF_POSITIVE, "style_summary_example", "alter table " + RULE_TABLE_STAFF_POSITIVE + " add column style_summary_example varchar(500) null");
+        ensureColumnExists(RULE_TABLE_STAFF_ALERT, "style_summary_example", "alter table " + RULE_TABLE_STAFF_ALERT + " add column style_summary_example varchar(500) null");
+        ensureColumnExists(RULE_TABLE_MANAGER_POSITIVE, "style_summary_example", "alter table " + RULE_TABLE_MANAGER_POSITIVE + " add column style_summary_example varchar(500) null");
+        ensureColumnExists(RULE_TABLE_MANAGER_ALERT, "style_summary_example", "alter table " + RULE_TABLE_MANAGER_ALERT + " add column style_summary_example varchar(500) null");
+        ensureColumnExists(RULE_TABLE_STAFF_POSITIVE, "style_summary_example_1", "alter table " + RULE_TABLE_STAFF_POSITIVE + " add column style_summary_example_1 varchar(500) null");
+        ensureColumnExists(RULE_TABLE_STAFF_POSITIVE, "style_summary_example_2", "alter table " + RULE_TABLE_STAFF_POSITIVE + " add column style_summary_example_2 varchar(500) null");
+        ensureColumnExists(RULE_TABLE_STAFF_POSITIVE, "style_summary_example_3", "alter table " + RULE_TABLE_STAFF_POSITIVE + " add column style_summary_example_3 varchar(500) null");
+        ensureColumnExists(RULE_TABLE_STAFF_POSITIVE, "style_summary_example_4", "alter table " + RULE_TABLE_STAFF_POSITIVE + " add column style_summary_example_4 varchar(500) null");
+        ensureColumnExists(RULE_TABLE_STAFF_ALERT, "style_summary_example_1", "alter table " + RULE_TABLE_STAFF_ALERT + " add column style_summary_example_1 varchar(500) null");
+        ensureColumnExists(RULE_TABLE_STAFF_ALERT, "style_summary_example_2", "alter table " + RULE_TABLE_STAFF_ALERT + " add column style_summary_example_2 varchar(500) null");
+        ensureColumnExists(RULE_TABLE_STAFF_ALERT, "style_summary_example_3", "alter table " + RULE_TABLE_STAFF_ALERT + " add column style_summary_example_3 varchar(500) null");
+        ensureColumnExists(RULE_TABLE_STAFF_ALERT, "style_summary_example_4", "alter table " + RULE_TABLE_STAFF_ALERT + " add column style_summary_example_4 varchar(500) null");
+        ensureColumnExists(RULE_TABLE_MANAGER_POSITIVE, "style_summary_example_1", "alter table " + RULE_TABLE_MANAGER_POSITIVE + " add column style_summary_example_1 varchar(500) null");
+        ensureColumnExists(RULE_TABLE_MANAGER_POSITIVE, "style_summary_example_2", "alter table " + RULE_TABLE_MANAGER_POSITIVE + " add column style_summary_example_2 varchar(500) null");
+        ensureColumnExists(RULE_TABLE_MANAGER_POSITIVE, "style_summary_example_3", "alter table " + RULE_TABLE_MANAGER_POSITIVE + " add column style_summary_example_3 varchar(500) null");
+        ensureColumnExists(RULE_TABLE_MANAGER_POSITIVE, "style_summary_example_4", "alter table " + RULE_TABLE_MANAGER_POSITIVE + " add column style_summary_example_4 varchar(500) null");
+        ensureColumnExists(RULE_TABLE_MANAGER_ALERT, "style_summary_example_1", "alter table " + RULE_TABLE_MANAGER_ALERT + " add column style_summary_example_1 varchar(500) null");
+        ensureColumnExists(RULE_TABLE_MANAGER_ALERT, "style_summary_example_2", "alter table " + RULE_TABLE_MANAGER_ALERT + " add column style_summary_example_2 varchar(500) null");
+        ensureColumnExists(RULE_TABLE_MANAGER_ALERT, "style_summary_example_3", "alter table " + RULE_TABLE_MANAGER_ALERT + " add column style_summary_example_3 varchar(500) null");
+        ensureColumnExists(RULE_TABLE_MANAGER_ALERT, "style_summary_example_4", "alter table " + RULE_TABLE_MANAGER_ALERT + " add column style_summary_example_4 varchar(500) null");
     }
 
     private void bindEvent(PreparedStatement ps, EventRecord event) throws java.sql.SQLException {
@@ -824,6 +897,7 @@ public class InMemoryStore {
         ps.setString(10, event.eventType);
         ps.setDate(11, Date.valueOf(event.occurredAt));
         ps.setString(12, event.responsibility);
+        ps.setString(13, event.styleSummaryExample);
     }
 
     private void bindEventRule(PreparedStatement ps, EventRuleItem item) throws java.sql.SQLException {
@@ -838,8 +912,19 @@ public class InMemoryStore {
         ps.setString(5, item.sceneText);
         ps.setString(6, item.indicatorText);
         ps.setString(7, item.scoreHint);
-        ps.setInt(8, item.sort <= 0 ? 1 : item.sort);
-        ps.setBoolean(9, item.enabled);
+        ps.setString(8, item.styleSummaryExample1);
+        ps.setString(9, item.styleSummaryExample2);
+        ps.setString(10, item.styleSummaryExample3);
+        ps.setString(11, item.styleSummaryExample4);
+        ps.setString(12, firstNonBlank(
+                item.styleSummaryExample1,
+                item.styleSummaryExample2,
+                item.styleSummaryExample3,
+                item.styleSummaryExample4,
+                item.styleSummaryExample
+        ));
+        ps.setInt(13, item.sort <= 0 ? 1 : item.sort);
+        ps.setBoolean(14, item.enabled);
     }
 
     private void bindEventRuleUpdate(PreparedStatement ps, EventRuleItem item) throws java.sql.SQLException {
@@ -853,8 +938,19 @@ public class InMemoryStore {
         ps.setString(4, item.sceneText);
         ps.setString(5, item.indicatorText);
         ps.setString(6, item.scoreHint);
-        ps.setInt(7, item.sort <= 0 ? 1 : item.sort);
-        ps.setBoolean(8, item.enabled);
+        ps.setString(7, item.styleSummaryExample1);
+        ps.setString(8, item.styleSummaryExample2);
+        ps.setString(9, item.styleSummaryExample3);
+        ps.setString(10, item.styleSummaryExample4);
+        ps.setString(11, firstNonBlank(
+                item.styleSummaryExample1,
+                item.styleSummaryExample2,
+                item.styleSummaryExample3,
+                item.styleSummaryExample4,
+                item.styleSummaryExample
+        ));
+        ps.setInt(12, item.sort <= 0 ? 1 : item.sort);
+        ps.setBoolean(13, item.enabled);
     }
 
     private void createEventRuleTable(String tableName) {
@@ -867,6 +963,11 @@ public class InMemoryStore {
                   scene_text varchar(500) null,
                   indicator_text varchar(500) null,
                   score_hint varchar(200) null,
+                  style_summary_example_1 varchar(500) null,
+                  style_summary_example_2 varchar(500) null,
+                  style_summary_example_3 varchar(500) null,
+                  style_summary_example_4 varchar(500) null,
+                  style_summary_example varchar(500) null,
                   sort_no int not null default 1,
                   enabled tinyint(1) not null default 1,
                   created_at datetime not null default current_timestamp,
@@ -877,6 +978,17 @@ public class InMemoryStore {
                 ) engine=InnoDB default charset=utf8mb4
                 """, tableName);
         jdbc.execute(sql);
+    }
+
+    private void ensureColumnExists(String tableName, String columnName, String alterSql) {
+        Integer count = jdbc.queryForObject("""
+                select count(1)
+                from information_schema.columns
+                where table_schema = database() and table_name = ? and column_name = ?
+                """, Integer.class, tableName, columnName);
+        if (count == null || count <= 0) {
+            jdbc.execute(alterSql);
+        }
     }
 
     private String resolveRuleTable(String ruleScope, String eventNature) {
@@ -943,6 +1055,21 @@ public class InMemoryStore {
         String left = a == null ? "" : a.trim();
         String right = b == null ? "" : b.trim();
         return left.equals(right);
+    }
+
+    private String firstNonBlank(String... values) {
+        if (values == null) {
+            return "";
+        }
+        for (String value : values) {
+            if (value != null) {
+                String normalized = value.trim();
+                if (!normalized.isEmpty()) {
+                    return normalized;
+                }
+            }
+        }
+        return "";
     }
 
     private void initDemoData() {

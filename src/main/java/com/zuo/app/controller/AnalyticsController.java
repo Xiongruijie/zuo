@@ -7,6 +7,9 @@ import com.zuo.app.model.EventRuleItem;
 import com.zuo.app.model.Role;
 import com.zuo.app.model.SessionUser;
 import com.zuo.app.model.UserAccount;
+import com.zuo.app.platform.model.PlatformAccountView;
+import com.zuo.app.platform.model.PlatformOrgUnit;
+import com.zuo.app.platform.service.PlatformStore;
 import com.zuo.app.service.AccessService;
 import com.zuo.app.service.InMemoryStore;
 import jakarta.servlet.http.HttpSession;
@@ -16,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -23,6 +27,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 @RestController
 @RequestMapping("/api/analytics")
@@ -33,13 +38,18 @@ public class AnalyticsController {
     private static final String UNCATEGORIZED = "未分类";
     private static final String EVENT_NATURE_POSITIVE = "POSITIVE";
     private static final String EVENT_NATURE_ALERT = "ALERT";
+    private static final String GROUP_BY_CATEGORY = "CATEGORY";
+    private static final String GROUP_BY_STYLE_SUMMARY = "STYLE_SUMMARY";
+    private static final String UNSPECIFIED_STYLE_SUMMARY = "\u672A\u586B\u5199\u4F5C\u98CE\u603B\u7ED3\u793A\u4F8B";
 
     private final AccessService access;
     private final InMemoryStore store;
+    private final PlatformStore platformStore;
 
-    public AnalyticsController(AccessService access, InMemoryStore store) {
+    public AnalyticsController(AccessService access, InMemoryStore store, PlatformStore platformStore) {
         this.access = access;
         this.store = store;
+        this.platformStore = platformStore;
     }
 
     @GetMapping("/department-trend")
@@ -65,7 +75,7 @@ public class AnalyticsController {
             if (!canViewEvent(login, e)) {
                 continue;
             }
-            if (StringUtils.hasText(dept) && !dept.equals(e.dept)) {
+            if (!matchesDeptFilterWithOwner(dept, e)) {
                 continue;
             }
             if (!matchesCategory(e, category)) {
@@ -157,6 +167,8 @@ public class AnalyticsController {
             @RequestParam(required = false) String start,
             @RequestParam(required = false) String end,
             @RequestParam(required = false) String subject,
+            @RequestParam(required = false) String eventNature,
+            @RequestParam(required = false) String groupBy,
             @RequestParam(required = false) Long userId,
             HttpSession session
     ) {
@@ -164,13 +176,15 @@ public class AnalyticsController {
         LocalDate startDate = StringUtils.hasText(start) ? LocalDate.parse(start) : null;
         LocalDate endDate = StringUtils.hasText(end) ? LocalDate.parse(end) : null;
         String targetSubject = normalizeSubject(subject);
+        String targetNature = normalizeEventNatureFilter(eventNature);
+        String targetGroupBy = normalizeGroupBy(groupBy);
         Map<String, Integer> counter = new HashMap<>();
 
         for (EventRecord e : store.listEvents()) {
             if (!canViewEvent(login, e)) {
                 continue;
             }
-            if (StringUtils.hasText(dept) && !dept.equals(e.dept)) {
+            if (!matchesDeptFilterWithOwner(dept, e)) {
                 continue;
             }
             if (!matchesCategory(e, category)) {
@@ -191,7 +205,12 @@ public class AnalyticsController {
             if (!matchesSubject(e, targetSubject)) {
                 continue;
             }
-            String key = eventCategoryLabel(e);
+            if (!matchesEventNature(e, targetNature)) {
+                continue;
+            }
+            String key = GROUP_BY_STYLE_SUMMARY.equals(targetGroupBy)
+                    ? eventStyleSummaryLabel(e)
+                    : eventCategoryLabel(e);
             counter.put(key, counter.getOrDefault(key, 0) + 1);
         }
 
@@ -233,7 +252,7 @@ public class AnalyticsController {
             if (!canViewEvent(login, event)) {
                 continue;
             }
-            if (StringUtils.hasText(dept) && !dept.equals(event.dept)) {
+            if (!matchesDeptFilterWithOwner(dept, event)) {
                 continue;
             }
             if (userId != null && !userId.equals(event.ownerUserId)) {
@@ -329,7 +348,7 @@ public class AnalyticsController {
             if (!canViewEvent(login, event)) {
                 continue;
             }
-            if (StringUtils.hasText(dept) && !dept.equals(event.dept)) {
+            if (!matchesDeptFilterWithOwner(dept, event)) {
                 continue;
             }
             if (userId != null && !userId.equals(event.ownerUserId)) {
@@ -380,6 +399,8 @@ public class AnalyticsController {
             @RequestParam(required = false) String start,
             @RequestParam(required = false) String end,
             @RequestParam(required = false) String subject,
+            @RequestParam(required = false) String eventNature,
+            @RequestParam(required = false) String groupBy,
             @RequestParam(required = false) Long userId,
             HttpSession session
     ) {
@@ -387,13 +408,15 @@ public class AnalyticsController {
         LocalDate startDate = StringUtils.hasText(start) ? LocalDate.parse(start) : LocalDate.now().minusDays(30);
         LocalDate endDate = StringUtils.hasText(end) ? LocalDate.parse(end) : LocalDate.now();
         String targetSubject = normalizeSubject(subject);
+        String targetNature = normalizeEventNatureFilter(eventNature);
+        String targetGroupBy = normalizeGroupBy(groupBy);
 
         Map<String, Integer> counter = new HashMap<>();
         for (EventRecord event : store.listEvents()) {
             if (!canViewEvent(login, event)) {
                 continue;
             }
-            if (StringUtils.hasText(dept) && !dept.equals(event.dept)) {
+            if (!matchesDeptFilterWithOwner(dept, event)) {
                 continue;
             }
             if (userId != null && !userId.equals(event.ownerUserId)) {
@@ -405,7 +428,12 @@ public class AnalyticsController {
             if (!matchesSubject(event, targetSubject)) {
                 continue;
             }
-            String key = eventCategoryLabel(event);
+            if (!matchesEventNature(event, targetNature)) {
+                continue;
+            }
+            String key = GROUP_BY_STYLE_SUMMARY.equals(targetGroupBy)
+                    ? eventStyleSummaryLabel(event)
+                    : eventCategoryLabel(event);
             counter.put(key, counter.getOrDefault(key, 0) + 1);
         }
 
@@ -432,12 +460,232 @@ public class AnalyticsController {
         return "ALL";
     }
 
+    private String normalizeGroupBy(String groupBy) {
+        if (!StringUtils.hasText(groupBy)) {
+            return GROUP_BY_CATEGORY;
+        }
+        String value = groupBy.trim().toUpperCase();
+        if (GROUP_BY_STYLE_SUMMARY.equals(value)) {
+            return GROUP_BY_STYLE_SUMMARY;
+        }
+        return GROUP_BY_CATEGORY;
+    }
+
+    private String normalizeEventNatureFilter(String eventNature) {
+        if (!StringUtils.hasText(eventNature)) {
+            return null;
+        }
+        String value = eventNature.trim().toUpperCase();
+        if (EVENT_NATURE_POSITIVE.equals(value) || "POS".equals(value)) {
+            return EVENT_NATURE_POSITIVE;
+        }
+        if (EVENT_NATURE_ALERT.equals(value) || "NEG".equals(value)) {
+            return EVENT_NATURE_ALERT;
+        }
+        return null;
+    }
+
+    private boolean matchesEventNature(EventRecord event, String eventNature) {
+        if (!StringUtils.hasText(eventNature)) {
+            return true;
+        }
+        return eventNature.equals(resolveEventNature(event));
+    }
+
+    private String resolveEventNature(EventRecord event) {
+        if (event == null) {
+            return EVENT_NATURE_ALERT;
+        }
+        if (event.ruleId != null && event.ruleId > 0) {
+            EventRuleItem rule = store.findEventRuleById(event.ruleId);
+            if (rule != null) {
+                String nature = StringUtils.hasText(rule.eventNature) ? rule.eventNature.trim().toUpperCase() : "";
+                if (EVENT_NATURE_POSITIVE.equals(nature) || EVENT_NATURE_ALERT.equals(nature)) {
+                    return nature;
+                }
+            }
+        }
+        if (StringUtils.hasText(event.categoryName)) {
+            String[] parts = event.categoryName.trim().split("/");
+            if (parts.length > 0) {
+                String nature = parts[0].trim().toUpperCase();
+                if (EVENT_NATURE_POSITIVE.equals(nature) || EVENT_NATURE_ALERT.equals(nature)) {
+                    return nature;
+                }
+            }
+        }
+        return (event.scoreDelta >= 0) ? EVENT_NATURE_POSITIVE : EVENT_NATURE_ALERT;
+    }
+
+    private String eventStyleSummaryLabel(EventRecord event) {
+        if (event == null) {
+            return UNSPECIFIED_STYLE_SUMMARY;
+        }
+        if (StringUtils.hasText(event.styleSummaryExample)) {
+            return event.styleSummaryExample.trim();
+        }
+        EventRuleItem rule = event.ruleId == null ? null : store.findEventRuleById(event.ruleId);
+        String fromRule = firstRuleStyleSummary(rule);
+        if (StringUtils.hasText(fromRule)) {
+            return fromRule;
+        }
+        return UNSPECIFIED_STYLE_SUMMARY;
+    }
+
+    private String firstRuleStyleSummary(EventRuleItem rule) {
+        if (rule == null) {
+            return null;
+        }
+        String[] values = new String[]{
+                rule.styleSummaryExample1,
+                rule.styleSummaryExample2,
+                rule.styleSummaryExample3,
+                rule.styleSummaryExample4,
+                rule.styleSummaryExample
+        };
+        for (String value : values) {
+            if (StringUtils.hasText(value)) {
+                return value.trim();
+            }
+        }
+        return null;
+    }
+
+    private boolean matchesDeptFilter(String filterDept, String eventDept) {
+        if (!StringUtils.hasText(filterDept)) {
+            return true;
+        }
+        String left = normalizeDeptForMatch(filterDept);
+        String right = normalizeDeptForMatch(eventDept);
+        if (!StringUtils.hasText(left) || !StringUtils.hasText(right)) {
+            return false;
+        }
+        if (left.equals(right)) {
+            return true;
+        }
+        if (left.contains(right) || right.contains(left)) {
+            return true;
+        }
+
+        String repairedLeft = normalizeDeptForMatch(repairMojibake(filterDept));
+        String repairedRight = normalizeDeptForMatch(repairMojibake(eventDept));
+        if (!StringUtils.hasText(repairedLeft) || !StringUtils.hasText(repairedRight)) {
+            return false;
+        }
+        if (repairedLeft.equals(repairedRight)) {
+            return true;
+        }
+        return repairedLeft.contains(repairedRight) || repairedRight.contains(repairedLeft);
+    }
+
+    private boolean matchesDeptFilterWithOwner(String filterDept, EventRecord event) {
+        if (!StringUtils.hasText(filterDept)) {
+            return true;
+        }
+        if (event == null) {
+            return false;
+        }
+        if (matchesDeptFilter(filterDept, event.dept)) {
+            return true;
+        }
+        if (event.ownerUserId == null) {
+            return false;
+        }
+        UserAccount owner = store.findUserById(event.ownerUserId);
+        String ownerDept = resolveOwnerDisplayDept(owner);
+        return matchesDeptFilter(filterDept, ownerDept);
+    }
+
+    private String normalizeDeptForMatch(String raw) {
+        if (!StringUtils.hasText(raw)) {
+            return "";
+        }
+        String text = raw.trim().replaceAll("\\s+", "");
+        text = text.replace("\uFF08", "(").replace("\uFF09", ")");
+        text = text.replace("(", "").replace(")", "");
+        text = text.replace("\u515A\u603B\u652F\u59D4\u5458\u4F1A", "\u515A\u603B\u652F")
+                .replace("\u515A\u603B\u652F\u90E8", "\u515A\u603B\u652F")
+                .replace("\u515A\u603B\u652F", "")
+                .replace("\u515A\u652F\u90E8\u59D4\u5458\u4F1A", "\u515A\u652F\u90E8")
+                .replace("\u515A\u652F\u90E8", "")
+                .replace("\u652F\u90E8", "");
+        return text.trim();
+    }
+
+    private String repairMojibake(String value) {
+        if (!StringUtils.hasText(value)) {
+            return "";
+        }
+        String text = value.trim();
+        try {
+            byte[] bytes = text.getBytes(StandardCharsets.ISO_8859_1);
+            String repaired = new String(bytes, StandardCharsets.UTF_8);
+            if (looksLikeChinese(repaired)) {
+                return repaired;
+            }
+        } catch (Exception ignored) {
+            return text;
+        }
+        return text;
+    }
+
+    private boolean looksLikeChinese(String value) {
+        if (!StringUtils.hasText(value)) {
+            return false;
+        }
+        int cjkCount = 0;
+        int total = 0;
+        for (char ch : value.toCharArray()) {
+            if (Character.isWhitespace(ch)) {
+                continue;
+            }
+            total++;
+            Character.UnicodeBlock block = Character.UnicodeBlock.of(ch);
+            if (block == Character.UnicodeBlock.CJK_UNIFIED_IDEOGRAPHS
+                    || block == Character.UnicodeBlock.CJK_UNIFIED_IDEOGRAPHS_EXTENSION_A
+                    || block == Character.UnicodeBlock.CJK_COMPATIBILITY_IDEOGRAPHS) {
+                cjkCount++;
+            }
+        }
+        return total > 0 && (cjkCount * 2 >= total);
+    }
+
+    private String resolveOwnerDisplayDept(UserAccount owner) {
+        if (owner == null) {
+            return "";
+        }
+        String fallbackDept = owner.dept == null ? "" : owner.dept.trim();
+        if (!StringUtils.hasText(owner.username)) {
+            return fallbackDept;
+        }
+        PlatformAccountView accountView = platformStore.listAccountViews().stream()
+                .filter(item -> item != null && StringUtils.hasText(item.username))
+                .filter(item -> owner.username.trim().equalsIgnoreCase(item.username.trim()))
+                .findFirst()
+                .orElse(null);
+        if (accountView == null || accountView.roleBindings == null || accountView.roleBindings.isEmpty()) {
+            return fallbackDept;
+        }
+        return accountView.roleBindings.stream()
+                .map(binding -> platformStore.findOrgById(binding.orgUnitId))
+                .filter(Objects::nonNull)
+                .filter(org -> org.enabled)
+                .sorted((a, b) -> Integer.compare(
+                        b.level > 0 ? b.level : 0,
+                        a.level > 0 ? a.level : 0
+                ))
+                .map(org -> org.name == null ? "" : org.name.trim())
+                .filter(StringUtils::hasText)
+                .findFirst()
+                .orElse(fallbackDept);
+    }
+
     private boolean matchesSubject(EventRecord event, String subject) {
         if (!StringUtils.hasText(subject) || "ALL".equals(subject)) {
             return true;
         }
         UserAccount owner = store.findUserById(event.ownerUserId);
-        boolean manager = owner != null && (owner.role == Role.BRANCH_ADMIN || owner.role == Role.DEPT_LEADER);
+        boolean manager = access.isManagerSubject(owner);
         if ("MANAGER".equals(subject)) {
             return manager;
         }
@@ -458,13 +706,20 @@ public class AnalyticsController {
         if (login.role == Role.ROOT_ADMIN) {
             return true;
         }
-        if (login.role == Role.BRANCH_ADMIN) {
-            return login.dept.equals(e.dept);
+        if (login.id != null && login.id.equals(e.ownerUserId)) {
+            return true;
         }
-        if (login.role == Role.DEPT_LEADER) {
-            return login.dept.equals(e.dept);
+        if (login.role == Role.BRANCH_ADMIN || login.role == Role.DEPT_LEADER) {
+            if (e == null || e.ownerUserId == null) {
+                return false;
+            }
+            UserAccount owner = store.findUserById(e.ownerUserId);
+            if (owner == null) {
+                return false;
+            }
+            return access.canManageUser(login, owner);
         }
-        return login.id.equals(e.ownerUserId);
+        return false;
     }
 
     private String eventCategoryLabel(EventRecord event) {

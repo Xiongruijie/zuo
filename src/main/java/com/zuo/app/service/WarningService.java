@@ -28,10 +28,12 @@ public class WarningService {
 
     private final InMemoryStore store;
     private final ScoreService scoreService;
+    private final AccessService accessService;
 
-    public WarningService(InMemoryStore store, ScoreService scoreService) {
+    public WarningService(InMemoryStore store, ScoreService scoreService, AccessService accessService) {
         this.store = store;
         this.scoreService = scoreService;
+        this.accessService = accessService;
     }
 
     public List<WarningItem> calculateWarnings(SessionUser viewer) {
@@ -149,7 +151,14 @@ public class WarningService {
             return true;
         }
         if (viewer.role == Role.BRANCH_ADMIN || viewer.role == Role.DEPT_LEADER) {
-            return viewer.dept != null && viewer.dept.equals(warning.dept);
+            if (warning == null || warning.targetUserId == null) {
+                return false;
+            }
+            UserAccount target = store.findUserById(warning.targetUserId);
+            if (target == null) {
+                return false;
+            }
+            return accessService.canManageUser(viewer, target);
         }
         return "USER".equals(warning.targetType) && viewer.id.equals(warning.targetUserId);
     }

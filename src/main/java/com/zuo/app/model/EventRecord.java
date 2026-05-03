@@ -17,4 +17,5 @@ public class EventRecord {
     public String eventType;
     public LocalDate occurredAt;
     public String responsibility;
+    public String styleSummaryExample;
 }

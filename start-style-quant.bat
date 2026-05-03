@@ -23,6 +23,6 @@ if not %errorlevel%==0 (
   exit /b 1
 )
 
-set "APP_DEMO_MODE=true"
+if not defined APP_DEMO_MODE set "APP_DEMO_MODE=false"
 call gradlew.bat bootRun
 exit /b %errorlevel%

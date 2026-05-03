@@ -19,6 +19,13 @@ DROP TABLE IF EXISTS `warning_status`;
 DROP TABLE IF EXISTS `feedback`;
 DROP TABLE IF EXISTS `style_event`;
 DROP TABLE IF EXISTS `category`;
+DROP TABLE IF EXISTS `platform_account_role`;
+DROP TABLE IF EXISTS `platform_account`;
+DROP TABLE IF EXISTS `platform_role_scope`;
+DROP TABLE IF EXISTS `platform_role_attr_val`;
+DROP TABLE IF EXISTS `platform_role_attr_def`;
+DROP TABLE IF EXISTS `platform_role`;
+DROP TABLE IF EXISTS `platform_org_unit`;
 DROP TABLE IF EXISTS `sys_user`;
 
 CREATE TABLE `sys_user` (
@@ -66,6 +73,7 @@ CREATE TABLE `style_event` (
   `event_type` VARCHAR(64) NOT NULL,
   `occurred_at` DATE NOT NULL,
   `responsibility` VARCHAR(64) NULL,
+  `style_summary_example` VARCHAR(500) NULL,
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
@@ -105,6 +113,103 @@ CREATE TABLE `system_setting` (
   PRIMARY KEY (`setting_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE `platform_org_unit` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `code` VARCHAR(64) NOT NULL,
+  `name` VARCHAR(128) NOT NULL,
+  `dimension` VARCHAR(32) NOT NULL,
+  `type` VARCHAR(32) NOT NULL,
+  `parent_id` BIGINT NOT NULL DEFAULT 0,
+  `path` VARCHAR(512) NOT NULL,
+  `level_no` INT NOT NULL DEFAULT 1,
+  `sort_no` INT NOT NULL DEFAULT 1,
+  `enabled` TINYINT(1) NOT NULL DEFAULT 1,
+  `ext_json` VARCHAR(1000) NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_platform_org_code` (`code`),
+  KEY `idx_platform_org_parent` (`parent_id`),
+  KEY `idx_platform_org_path` (`path`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE `platform_role` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `code` VARCHAR(64) NOT NULL,
+  `name` VARCHAR(128) NOT NULL,
+  `description` VARCHAR(500) NULL,
+  `enabled` TINYINT(1) NOT NULL DEFAULT 1,
+  `builtin` TINYINT(1) NOT NULL DEFAULT 0,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_platform_role_code` (`code`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE `platform_role_attr_def` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `attr_key` VARCHAR(64) NOT NULL,
+  `attr_name` VARCHAR(128) NOT NULL,
+  `value_type` VARCHAR(32) NOT NULL,
+  `options_json` VARCHAR(1000) NULL,
+  `sort_no` INT NOT NULL DEFAULT 1,
+  `enabled` TINYINT(1) NOT NULL DEFAULT 1,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_platform_role_attr_key` (`attr_key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE `platform_role_attr_val` (
+  `role_id` BIGINT NOT NULL,
+  `attr_key` VARCHAR(64) NOT NULL,
+  `attr_value` VARCHAR(500) NOT NULL,
+  PRIMARY KEY (`role_id`, `attr_key`),
+  KEY `idx_platform_role_attr_key` (`attr_key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE `platform_role_scope` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `role_id` BIGINT NOT NULL,
+  `module_code` VARCHAR(64) NOT NULL,
+  `scope_type` VARCHAR(32) NOT NULL,
+  `org_unit_id` BIGINT NULL,
+  `enabled` TINYINT(1) NOT NULL DEFAULT 1,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_platform_role_scope_role` (`role_id`),
+  KEY `idx_platform_role_scope_org` (`org_unit_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE `platform_account` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `username` VARCHAR(64) NOT NULL,
+  `password` VARCHAR(128) NOT NULL,
+  `display_name` VARCHAR(128) NOT NULL,
+  `phone` VARCHAR(64) NULL,
+  `email` VARCHAR(128) NULL,
+  `is_manager` TINYINT(1) NOT NULL DEFAULT 0,
+  `is_tuanwei` TINYINT(1) NOT NULL DEFAULT 0,
+  `is_tuangan` TINYINT(1) NOT NULL DEFAULT 0,
+  `enabled` TINYINT(1) NOT NULL DEFAULT 1,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_platform_account_username` (`username`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE `platform_account_role` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `account_id` BIGINT NOT NULL,
+  `role_id` BIGINT NOT NULL,
+  `org_unit_id` BIGINT NOT NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_platform_account_role` (`account_id`, `role_id`, `org_unit_id`),
+  KEY `idx_platform_account_role_account` (`account_id`),
+  KEY `idx_platform_account_role_role` (`role_id`),
+  KEY `idx_platform_account_role_org` (`org_unit_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE `event_rule_staff_positive` (
   `id` BIGINT NOT NULL,
   `dept_name` VARCHAR(128) NULL,
@@ -113,6 +218,11 @@ CREATE TABLE `event_rule_staff_positive` (
   `scene_text` VARCHAR(500) NULL,
   `indicator_text` VARCHAR(500) NULL,
   `score_hint` VARCHAR(200) NULL,
+  `style_summary_example_1` VARCHAR(500) NULL,
+  `style_summary_example_2` VARCHAR(500) NULL,
+  `style_summary_example_3` VARCHAR(500) NULL,
+  `style_summary_example_4` VARCHAR(500) NULL,
+  `style_summary_example` VARCHAR(500) NULL,
   `sort_no` INT NOT NULL DEFAULT 1,
   `enabled` TINYINT(1) NOT NULL DEFAULT 1,
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -130,6 +240,11 @@ CREATE TABLE `event_rule_staff_alert` (
   `scene_text` VARCHAR(500) NULL,
   `indicator_text` VARCHAR(500) NULL,
   `score_hint` VARCHAR(200) NULL,
+  `style_summary_example_1` VARCHAR(500) NULL,
+  `style_summary_example_2` VARCHAR(500) NULL,
+  `style_summary_example_3` VARCHAR(500) NULL,
+  `style_summary_example_4` VARCHAR(500) NULL,
+  `style_summary_example` VARCHAR(500) NULL,
   `sort_no` INT NOT NULL DEFAULT 1,
   `enabled` TINYINT(1) NOT NULL DEFAULT 1,
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -147,6 +262,11 @@ CREATE TABLE `event_rule_manager_positive` (
   `scene_text` VARCHAR(500) NULL,
   `indicator_text` VARCHAR(500) NULL,
   `score_hint` VARCHAR(200) NULL,
+  `style_summary_example_1` VARCHAR(500) NULL,
+  `style_summary_example_2` VARCHAR(500) NULL,
+  `style_summary_example_3` VARCHAR(500) NULL,
+  `style_summary_example_4` VARCHAR(500) NULL,
+  `style_summary_example` VARCHAR(500) NULL,
   `sort_no` INT NOT NULL DEFAULT 1,
   `enabled` TINYINT(1) NOT NULL DEFAULT 1,
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -164,6 +284,11 @@ CREATE TABLE `event_rule_manager_alert` (
   `scene_text` VARCHAR(500) NULL,
   `indicator_text` VARCHAR(500) NULL,
   `score_hint` VARCHAR(200) NULL,
+  `style_summary_example_1` VARCHAR(500) NULL,
+  `style_summary_example_2` VARCHAR(500) NULL,
+  `style_summary_example_3` VARCHAR(500) NULL,
+  `style_summary_example_4` VARCHAR(500) NULL,
+  `style_summary_example` VARCHAR(500) NULL,
   `sort_no` INT NOT NULL DEFAULT 1,
   `enabled` TINYINT(1) NOT NULL DEFAULT 1,
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,

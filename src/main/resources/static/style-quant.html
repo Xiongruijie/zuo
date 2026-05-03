@@ -1,0 +1,541 @@
+﻿<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>作风量化管理分析系统</title>
+  <link rel="stylesheet" href="/app.css?v=20260408c" />
+</head>
+<body>
+<div id="toast" class="toast"></div>
+
+<div id="appView" class="app hidden">
+  <header class="topbar">
+    <div class="brand">作风量化管理分析系统</div>
+    <div class="userbar">
+      <span id="userName"></span>
+      <button id="backPlatformBtn" type="button" onclick="goPlatform()">返回平台</button>
+      <button id="logoutBtn" type="button" onclick="logout()">退出登录</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <button class="nav-btn active" data-section="dashboard">一线作风动态</button>
+      <button class="nav-btn" data-section="data">一线事件管理</button>
+      <button class="nav-btn" id="managerDynamicsNavBtn" data-section="manager-dynamics">管理者作风动态</button>
+      <button class="nav-btn" id="managerEventsNavBtn" data-section="manager-events">管理者事件管理</button>
+      <button class="nav-btn" id="eventRuleNavBtn" data-section="event-rules">事件规则管理</button>
+      <button class="nav-btn" data-section="warnings">告警中心</button>
+      <button class="nav-btn" data-section="query">查询分析</button>
+      <button class="nav-btn" id="functionSummaryNavBtn" data-section="function-summary">阶段总结</button>
+      <div class="sidebar-version-wrap">
+        <button class="version-btn" id="versionInfoBtn" type="button" title="系统版本">版本信息 v2026.04.09</button>
+      </div>
+    </aside>
+
+    <main class="content">
+      <section id="dashboard" class="page active">
+        <div class="cards" id="summaryCards"></div>
+
+        <div id="singleDashboardGrid" class="panel-grid">
+          <div class="panel">
+            <h3 id="trendTitle">科室全员作风趋势</h3>
+            <div class="inline-actions trend-filters">
+              <label class="inline-field" id="trendDeptWrap">
+                科室
+                <select id="trendDeptSelect"></select>
+              </label>
+              <label class="inline-field">
+                人员
+                <select id="trendUserSelect"></select>
+              </label>
+              <button id="trendResetBtn" type="button">查看本科室全员</button>
+            </div>
+            <div id="deptTrend" class="chart-box"></div>
+          </div>
+          <div class="panel panel-distribution">
+            <h3>作风态势（作风总结示例）</h3>
+            <div class="inline-actions">
+              <label class="inline-field">开始日期 <input id="distributionStart" type="date" /></label>
+              <label class="inline-field">结束日期 <input id="distributionEnd" type="date" /></label>
+              <button id="distributionRefreshBtn" type="button">刷新饼图</button>
+            </div>
+            <div class="dual-pie-grid">
+              <div class="pie-card">
+                <h4>正面问题</h4>
+                <div id="eventPiePositive" class="chart-box chart-box-pie"></div>
+              </div>
+              <div class="pie-card">
+                <h4>苗头问题</h4>
+                <div id="eventPieAlert" class="chart-box chart-box-pie"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3>行为动态分析</h3>
+          <div class="inline-actions">
+            <label class="inline-field">开始日期<input id="behaviorStart" type="date" /></label>
+            <label class="inline-field">结束日期 <input id="behaviorEnd" type="date" /></label>
+            <label class="inline-field">科室范围
+              <select id="behaviorDeptSelect">
+                <option value="">全部科室</option>
+              </select>
+            </label>
+            <button id="behaviorRefreshBtn" type="button">刷新分析</button>
+          </div>
+          <div class="dual-pie-grid">
+            <div class="pie-card">
+              <h4>正面问题（作风总结示例数量）</h4>
+              <div id="behaviorDynamicsPositiveChart" class="chart-box"></div>
+            </div>
+            <div class="pie-card">
+              <h4>苗头问题（作风总结示例数量）</h4>
+              <div id="behaviorDynamicsAlertChart" class="chart-box"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel" id="leaderboardPanel" style="display:none">
+          <div class="panel-head">
+            <h3>科室排行榜</h3>
+            <span class="muted-tip" id="leaderboardTip">按当月量化分从高到低排序</span>
+          </div>
+            <div class="inline-actions leaderboard-filters" id="leaderboardFilterWrap" style="display:none">
+              <label class="inline-field">科室1 <select id="leaderboardDeptA"></select></label>
+              <label class="inline-field">科室2 <select id="leaderboardDeptB"></select></label>
+              <button id="leaderboardAllBtn" type="button">查看全部</button>
+            </div>
+          <div class="leaderboard-grid" id="leaderboardGrid"></div>
+        </div>
+      </section>
+
+      <section id="data" class="page">
+        <div class="panel">
+          <h3>一线事件录入</h3>
+                    <form id="eventForm" class="grid-form">
+            <label>责任人<select id="eventOwner"></select></label>
+            <label>事件性质
+              <select id="eventNature">
+                <option value="POSITIVE">正面问题</option>
+                <option value="ALERT">苗头问题</option>
+              </select>
+            </label>
+            <label>序号1（大类目 + 识别场景）<select id="eventCategoryL1"></select></label>
+            <label>序号2（小类目 + 考核指标）<select id="eventCategoryL2"></select></label>
+            <select id="eventCategory" class="hidden"></select>
+            <label>规则条目<input id="eventRulePreview" readonly /></label>
+            <label>识别场景<input id="eventSceneText" readonly /></label>
+            <label>考核指标<input id="eventIndicatorText" readonly /></label>
+            <label>指标量化参考<input id="eventScoreHint" readonly /></label>
+            <label class="col-2">作风总结实例<input id="eventStyleSummaryExample" /></label>
+            <label>量化值<input id="eventScore" type="number" step="0.5" min="-10" max="10" required /></label>
+            <label>日期<input id="eventDate" type="date" required /></label>
+            <label class="col-2">描述<input id="eventDesc" required /></label>
+            <button class="btn-primary form-action-btn" id="eventSubmitBtn" type="submit">保存事件</button>
+            <button class="btn-secondary form-action-btn" id="cancelEventEditBtn" type="button" style="display:none">取消编辑</button>
+          </form>
+        </div>
+
+        <div class="panel">
+          <h3>Excel 批量导入</h3>
+          <div class="inline-actions">
+            <button id="downloadEventTpl" type="button">下载事件模板</button>
+            <input id="eventImportFile" type="file" accept=".xlsx,.csv" />
+            <button id="importEventBtn" type="button">导入事件</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3>一线事件列表</h3>
+          <div class="inline-actions list-filter-bar">
+            <label class="inline-field">责任人 <select id="staffEventFilterOwner"></select></label>
+            <label class="inline-field">事件性质
+              <select id="staffEventFilterNature">
+                <option value="">全部</option>
+                <option value="POSITIVE">正面问题</option>
+                <option value="ALERT">苗头问题</option>
+              </select>
+            </label>
+            <label class="inline-field">开始日期 <input id="staffEventFilterStart" type="date" /></label>
+            <label class="inline-field">结束日期 <input id="staffEventFilterEnd" type="date" /></label>
+            <label class="inline-field">关键词 <input id="staffEventFilterKeyword" placeholder="责任人/分类/描述" /></label>
+            <button id="staffEventFilterBtn" type="button">查询</button>
+            <button class="btn-secondary" id="staffEventFilterResetBtn" type="button">重置</button>
+            <button class="btn-secondary" id="exportStaffSelectedBtn" type="button">导出勾选</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+              <tr>
+                <th><input id="staffEventSelectAll" type="checkbox" /></th><th>ID</th><th>日期</th><th>责任人</th><th>科室</th><th>分类</th><th>分值</th><th>描述</th><th>作风总结实例</th><th>操作</th>
+              </tr>
+              </thead>
+              <tbody id="eventTable"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="warnings" class="page">
+        <div class="panel">
+          <div class="panel-head">
+            <h3>告警阈值</h3>
+            <span class="muted-tip" id="warningThresholdText"></span>
+          </div>
+          <form id="warningConfigForm" class="inline-actions" style="display:none">
+            <label class="inline-field">告警阈值              <input id="alertThreshold" type="number" step="0.5" />
+            </label>
+            <label class="inline-field">预警阈值              <input id="warningThreshold" type="number" step="0.5" />
+            </label>
+            <label class="inline-field">表彰阈值              <input id="commendThreshold" type="number" step="0.5" />
+            </label>
+            <button class="btn-primary" type="submit">保存阈值</button>
+          </form>
+        </div>
+
+        <div class="panel">
+          <h3>告警列表</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+              <tr>
+                <th>等级</th><th>对象</th><th>科室</th><th>命中说明</th><th>状态</th><th>操作</th>
+              </tr>
+              </thead>
+              <tbody id="warningTable"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="query" class="page">
+        <div class="panel">
+          <h3>查询分析</h3>
+          <div class="inline-actions">
+            <input id="queryKeyword" placeholder="关键字" />
+            <input id="queryStart" type="date" />
+            <input id="queryEnd" type="date" />
+            <button id="doQuery" type="button">查询</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+              <tr>
+                <th>日期</th><th>责任人</th><th>分类</th><th>分值</th><th>描述</th>
+              </tr>
+              </thead>
+              <tbody id="queryTable"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="function-summary" class="page">
+        <div class="panel" id="functionSummaryNoPermission" style="display:none">
+          <h3>阶段总结</h3>
+          <p>当前角色无阶段总结查看权限。</p>
+        </div>
+
+        <div id="functionSummaryMain" style="display:none">
+          <div class="panel">
+            <h3>阶段统计</h3>
+            <div class="inline-actions summary-filter-row">
+              <label class="inline-field">开始日期 <input id="summaryStart" type="date" /></label>
+              <label class="inline-field">结束日期 <input id="summaryEnd" type="date" /></label>
+              <label class="inline-field" id="summaryDeptWrap">科室 <select id="summaryDeptSelect"></select></label>
+              <button id="summaryRunBtn" type="button">统计</button>
+              <button class="btn-secondary" id="summaryExportBtn" type="button">生成阶段总结文档</button>
+            </div>
+            <div class="cards" id="functionSummaryCards"></div>
+          </div>
+
+          <div class="panel">
+            <h3>人员汇总</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                <tr>
+                  <th>责任人</th><th>科室</th><th>事件总数</th><th>正面问题</th><th>苗头问题</th><th>量化值合计</th>
+                </tr>
+                </thead>
+                <tbody id="functionSummaryTable"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="manager-dynamics" class="page">
+        <div class="panel" id="managerDynamicsNoPermission" style="display:none">
+          <h3>管理者作风动态</h3>
+          <p>当前角色无管理者作风动态查看权限。</p>
+        </div>
+
+        <div id="managerDynamicsMain" style="display:none">
+          <div class="cards" id="managerSummaryCards"></div>
+
+          <div class="panel-grid">
+            <div class="panel">
+              <h3 id="managerTrendTitle">管理者作风趋势</h3>
+              <div class="inline-actions trend-filters">
+                <label class="inline-field">人员
+                  <select id="managerUserSelect"></select>
+                </label>
+                <label class="inline-field">开始日期 <input id="managerStart" type="date" /></label>
+                <label class="inline-field">结束日期 <input id="managerEnd" type="date" /></label>
+                <button id="managerResetBtn" type="button">查看全部管理者</button>
+              </div>
+              <div id="managerTrendChart" class="chart-box"></div>
+            </div>
+            <div class="panel panel-distribution">
+              <h3>作风态势（作风总结示例）</h3>
+              <div class="inline-actions">
+                <label class="inline-field">开始日期 <input id="managerDistributionStart" type="date" /></label>
+                <label class="inline-field">结束日期 <input id="managerDistributionEnd" type="date" /></label>
+                <button id="managerDistributionRefreshBtn" type="button">刷新饼图</button>
+              </div>
+              <div class="dual-pie-grid">
+                <div class="pie-card">
+                  <h4>正面问题</h4>
+                  <div id="managerCategoryPiePositive" class="chart-box chart-box-pie"></div>
+                </div>
+                <div class="pie-card">
+                  <h4>苗头问题</h4>
+                  <div id="managerCategoryPieAlert" class="chart-box chart-box-pie"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <h3>行为动态分析</h3>
+            <div class="inline-actions">
+              <label class="inline-field">开始日期<input id="managerBehaviorStart" type="date" /></label>
+              <label class="inline-field">结束日期 <input id="managerBehaviorEnd" type="date" /></label>
+              <button id="managerBehaviorRefreshBtn" type="button">刷新分析</button>
+            </div>
+            <div class="dual-pie-grid">
+              <div class="pie-card">
+                <h4>正面问题（作风总结示例数量）</h4>
+                <div id="managerBehaviorPositiveChart" class="chart-box"></div>
+              </div>
+              <div class="pie-card">
+                <h4>苗头问题（作风总结示例数量）</h4>
+                <div id="managerBehaviorAlertChart" class="chart-box"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <h3>管理者排行榜</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                <tr>
+                  <th>排名</th><th>姓名</th><th>角色</th><th>科室</th><th>当月作风量化分</th>
+                </tr>
+                </thead>
+                <tbody id="managerLeaderboardTable"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="manager-events" class="page">
+        <div class="panel" id="managerEventsNoPermission" style="display:none">
+          <h3>管理者事件管理</h3>
+          <p>当前角色无管理者事件管理权限。</p>
+        </div>
+
+        <div id="managerEventsMain" style="display:none">
+          <div class="panel">
+            <h3>管理者事件录入</h3>
+            <form id="managerEventForm" class="grid-form">
+              <label>责任人<select id="managerEventOwner"></select></label>
+              <label>事件性质
+                <select id="managerEventNature">
+                  <option value="POSITIVE">正面问题</option>
+                  <option value="ALERT">苗头问题</option>
+                </select>
+              </label>
+              <label>序号1（大类目 + 识别场景）<select id="managerEventCategoryL1"></select></label>
+              <label>序号2（小类目 + 考核指标）<select id="managerEventCategoryL2"></select></label>
+              <select id="managerEventCategory" class="hidden"></select>
+              <label>规则条目<input id="managerEventRulePreview" readonly /></label>
+              <label>识别场景<input id="managerEventSceneText" readonly /></label>
+              <label>考核指标<input id="managerEventIndicatorText" readonly /></label>
+              <label>指标量化参考<input id="managerEventScoreHint" readonly /></label>
+              <label class="col-2">作风总结实例<input id="managerEventStyleSummaryExample" /></label>
+              <label>量化值<input id="managerEventScore" type="number" step="0.5" min="-10" max="10" required /></label>
+              <label>日期<input id="managerEventDate" type="date" required /></label>
+              <label class="col-2">描述<input id="managerEventDesc" required /></label>
+              <button class="btn-primary form-action-btn" id="managerEventSubmitBtn" type="submit">保存事件</button>
+              <button class="btn-secondary form-action-btn" id="managerCancelEventEditBtn" type="button" style="display:none">取消编辑</button>
+            </form>
+          </div>
+
+          <div class="panel">
+            <h3>Excel 批量导入（管理者事件）</h3>
+            <div class="inline-actions">
+              <button id="downloadManagerEventTpl" type="button">下载管理者事件模板</button>
+              <input id="managerEventImportFile" type="file" accept=".xlsx,.csv" />
+              <button id="importManagerEventBtn" type="button">导入管理者事件</button>
+            </div>
+          </div>
+
+          <div class="panel">
+            <h3>管理者事件列表</h3>
+            <div class="inline-actions list-filter-bar">
+              <label class="inline-field">责任人 <select id="managerEventFilterOwner"></select></label>
+              <label class="inline-field">事件性质
+                <select id="managerEventFilterNature">
+                  <option value="">全部</option>
+                  <option value="POSITIVE">正面问题</option>
+                  <option value="ALERT">苗头问题</option>
+                </select>
+              </label>
+              <label class="inline-field">开始日期 <input id="managerEventFilterStart" type="date" /></label>
+              <label class="inline-field">结束日期 <input id="managerEventFilterEnd" type="date" /></label>
+              <label class="inline-field">关键词 <input id="managerEventFilterKeyword" placeholder="责任人/分类/描述" /></label>
+              <button id="managerEventFilterBtn" type="button">查询</button>
+              <button class="btn-secondary" id="managerEventFilterResetBtn" type="button">重置</button>
+              <button class="btn-secondary" id="exportManagerSelectedBtn" type="button">导出勾选</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                <tr>
+                  <th><input id="managerEventSelectAll" type="checkbox" /></th><th>ID</th><th>日期</th><th>责任人</th><th>科室</th><th>分类</th><th>分值</th><th>描述</th><th>作风总结实例</th><th>操作</th>
+                </tr>
+                </thead>
+                <tbody id="managerEventTable"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="event-rules" class="page">
+        <div class="panel" id="eventRuleNoPermission" style="display:none">
+          <h3>事件规则管理</h3>
+          <p>当前角色无权限编辑事件规则。</p>
+        </div>
+
+        <div id="eventRuleMain" style="display:none">
+          <div class="panel">
+            <h3>规则模块</h3>
+            <div class="inline-actions rule-module-switch">
+              <button class="form-action-btn btn-primary" id="eventRuleModuleStaffBtn" type="button">一线规则管理</button>
+              <button class="form-action-btn btn-secondary" id="eventRuleModuleManagerBtn" type="button">管理者规则管理</button>
+              <span class="muted-tip" id="eventRuleModuleTitle">当前模块：一线规则</span>
+            </div>
+          </div>
+
+          <div class="panel">
+            <h3>手动录入规则</h3>
+            <form id="eventRuleForm" class="grid-form">
+              <label>事件性质
+                <select id="eventRuleNature">
+                  <option value="POSITIVE">正面问题</option>
+                  <option value="ALERT">苗头问题</option>
+                </select>
+              </label>
+              <label>科室（可留空）<input id="eventRuleDept" /></label>
+              <label>序号1（大类目）<input id="eventRuleMajor" required /></label>
+              <label>序号2（小类目）<input id="eventRuleMinor" required /></label>
+              <label>识别场景<input id="eventRuleScene" /></label>
+              <label>考核指标<input id="eventRuleIndicator" /></label>
+              <label>指标量化提示<input id="eventRuleScoreHint" /></label>
+              <label>作风总结示例1<input id="eventRuleStyleSummaryExample1" /></label>
+              <label>作风总结示例2<input id="eventRuleStyleSummaryExample2" /></label>
+              <label>作风总结示例3<input id="eventRuleStyleSummaryExample3" /></label>
+              <label>作风总结示例4<input id="eventRuleStyleSummaryExample4" /></label>
+              <label>排序（可选）<input id="eventRuleSort" type="number" min="1" step="1" /></label>
+              <button class="btn-primary form-action-btn" id="eventRuleSubmitBtn" type="submit">保存规则</button>
+              <button class="btn-secondary form-action-btn" id="eventRuleCancelEditBtn" type="button" style="display:none">取消编辑</button>
+              <div id="eventRuleEditHint" class="muted-tip" style="grid-column:1 / -1;"></div>
+            </form>
+          </div>
+
+          <div class="panel">
+            <h3>模板导入规则</h3>
+            <div class="inline-actions">
+              <label class="inline-field">事件性质
+                <select id="eventRuleImportNature">
+                  <option value="POSITIVE">正面问题</option>
+                  <option value="ALERT">苗头问题</option>
+                </select>
+              </label>
+              <label class="inline-field">科室（可留空）<input id="eventRuleImportDept" /></label>
+              <input id="eventRuleImportFile" type="file" accept=".xls,.xlsx,.csv" />
+              <button id="eventRuleImportBtn" type="button">清空并导入规则</button>
+            </div>
+          </div>
+
+          <div class="panel">
+            <h3>规则列表</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                <tr>
+                  <th>ID</th><th>事件性质</th><th>科室</th><th>序号1</th><th>序号2</th><th>识别场景</th><th>考核指标</th><th>量化提示</th><th>示例1</th><th>示例2</th><th>示例3</th><th>示例4</th><th>操作</th>
+                </tr>
+                </thead>
+                <tbody id="eventRuleTable"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="system" class="page">
+        <div class="panel" id="systemNoPermission" style="display:none">
+          <h3>系统管理</h3>
+          <p>当前角色无系统管理权限。</p>
+        </div>
+
+        <div class="panel" id="userPanel">
+          <h3>用户管理</h3>
+          <form id="userForm" class="grid-form">
+            <label>用户名<input id="newUsername" required /></label>
+            <label>密码<input id="newPassword" placeholder="留空默认 123456" /></label>
+            <label>姓名<input id="newName" required /></label>
+            <label>党支部<input id="newBranch" required /></label>
+            <label>科室<input id="newDept" required /></label>
+            <button class="btn-primary" type="submit">新增用户</button>
+          </form>
+
+          <div class="inline-actions">
+            <button id="downloadUserTpl" type="button">下载用户模板</button>
+            <input id="userImportFile" type="file" accept=".xlsx,.csv" />
+            <button id="importUserBtn" type="button">批量导入</button>
+          </div>
+          <div class="inline-actions danger-actions" id="resetMonthScoreWrap" style="display:none">
+            <button id="resetMonthScoreBtn" type="button">执行年度分数总结并结转</button>
+            <span class="muted-tip">按“偏离 100 分的一半”结转至下一年</span>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>ID</th><th>用户名</th><th>姓名</th><th>党支部</th><th>科室</th><th>当月作风量化分</th><th>操作</th></tr></thead>
+              <tbody id="userTable"></tbody>
+            </table>
+          </div>
+        </div>
+
+      </section>
+    </main>
+  </div>
+</div>
+
+<script src="/lib/echarts.min.js"></script>
+<script src="/app.js?v=20260426b"></script>
+</body>
+</html>
+
+
+
+
+

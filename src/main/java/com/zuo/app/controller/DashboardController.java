@@ -73,6 +73,7 @@ public class DashboardController {
         List<Map<String, Object>> result = new ArrayList<>();
         List<UserAccount> nonRootUsers = store.listUsers().stream()
                 .filter(user -> user.role != Role.ROOT_ADMIN)
+                .filter(user -> !access.isManagerSubject(user))
                 .toList();
 
         if (login.role == Role.ROOT_ADMIN) {
@@ -94,6 +95,7 @@ public class DashboardController {
 
             for (String dept : depts) {
                 List<UserAccount> users = nonRootUsers.stream()
+                        .filter(user -> access.canViewUser(login, user))
                         .filter(user -> dept.equals(user.dept))
                         .toList();
 
@@ -108,6 +110,7 @@ public class DashboardController {
         List<String> visibleDepts = collectVisibleDepts(login);
         for (String dept : visibleDepts) {
             List<UserAccount> users = nonRootUsers.stream()
+                    .filter(user -> access.canViewUser(login, user))
                     .filter(user -> dept.equals(user.dept))
                     .toList();
 
@@ -177,28 +180,34 @@ public class DashboardController {
     }
 
     private List<String> collectVisibleDepts(SessionUser login) {
-        if (login.role == Role.ROOT_ADMIN) {
-            return store.listUsers().stream()
-                    .filter(user -> user.role != Role.ROOT_ADMIN)
-                    .map(user -> user.dept)
-                    .filter(dept -> dept != null && !dept.isBlank())
-                    .distinct()
-                    .sorted()
-                    .toList();
-        }
-        return login.dept == null || login.dept.isBlank() ? List.of() : List.of(login.dept);
+        return store.listUsers().stream()
+                .filter(user -> user.role != Role.ROOT_ADMIN)
+                .filter(user -> !access.isManagerSubject(user))
+                .filter(user -> access.canViewUser(login, user))
+                .map(user -> user.dept)
+                .filter(dept -> dept != null && !dept.isBlank())
+                .distinct()
+                .sorted()
+                .toList();
     }
 
     private boolean canViewEvent(SessionUser login, EventRecord event) {
         if (login.role == Role.ROOT_ADMIN) {
             return true;
         }
-        if (login.role == Role.BRANCH_ADMIN) {
-            return login.dept.equals(event.dept);
+        if (login.id != null && login.id.equals(event.ownerUserId)) {
+            return true;
         }
-        if (login.role == Role.DEPT_LEADER) {
-            return login.dept.equals(event.dept);
+        if (login.role == Role.BRANCH_ADMIN || login.role == Role.DEPT_LEADER) {
+            if (event == null || event.ownerUserId == null) {
+                return false;
+            }
+            UserAccount owner = store.findUserById(event.ownerUserId);
+            if (owner == null) {
+                return false;
+            }
+            return access.canManageUser(login, owner);
         }
-        return login.id.equals(event.ownerUserId);
+        return false;
     }
 }

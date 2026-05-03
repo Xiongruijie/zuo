@@ -37,11 +37,11 @@ if errorlevel 1 (
 )
 
 echo [INFO] Starting leader platform (Flask)...
-start "Leader Platform - Flask" /D "%ROOT_DIR%" cmd /k "call ""%ROOT_DIR%\start-leader-platform.bat"""
+start "Leader Platform - Flask" /D "%ROOT_DIR%" "%ROOT_DIR%\start-leader-platform.bat"
 
 if /I "%START_SPRING%"=="true" (
   echo [INFO] Starting style quant system Spring Boot...
-  start "Style Quant System - Spring Boot" /D "%ROOT_DIR%" cmd /k "call ""%ROOT_DIR%\start-style-quant.bat"""
+  start "Style Quant System - Spring Boot" /D "%ROOT_DIR%" "%ROOT_DIR%\start-style-quant.bat"
 )
 
 echo [OK] Startup commands sent.
